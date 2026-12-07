@@ -328,7 +328,7 @@ export const LandingPage: React.FC = () => {
                         <Box>
                             {/* High-Impact Eye-Catching Animated Logo Showcase */}
                             <Box sx={{ mb: 3.5, display: "inline-block" }}>
-                                <AnimatedHeroLogo size={105} />
+                                <AnimatedHeroLogo size={105} showTitle={true} />
                             </Box>
                             <Chip
                                 icon={<SecurityIcon sx={{ color: "#10B981 !important", fontSize: 18 }} />}
