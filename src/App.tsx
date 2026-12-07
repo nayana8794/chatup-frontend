@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AppThemeProvider } from "./theme/ThemeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { RealtimeProvider } from "./context/RealtimeContext";
-import { Login } from "./pages/Login";
+import { LandingPage } from "./pages/LandingPage";
 import { Dashboard } from "./pages/Dashboard";
 import { DistrictGovernorDashboard } from "./pages/DistrictGovernorDashboard";
 import { VerifyMember } from "./pages/VerifyMember";
@@ -62,9 +62,9 @@ const AppContent: React.FC = () => {
     return <VerifyMember />;
   }
 
-  // 2. Unauthenticated Users redirect to Login
+  // 2. Unauthenticated Users see the Commercial Marketing Landing Page (with Login Portal switch)
   if (!user) {
-    return <Login />;
+    return <LandingPage />;
   }
 
   // 3. Active Call Signaling View

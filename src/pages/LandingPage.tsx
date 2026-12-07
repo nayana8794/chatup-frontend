@@ -1,0 +1,901 @@
+// chatup/frontend/src/pages/LandingPage.tsx
+import React, { useState } from "react";
+import {
+    AppBar,
+    Toolbar,
+    Container,
+    Box,
+    Typography,
+    Button,
+    Card,
+    CardContent,
+    Chip,
+    Stack,
+    Select,
+    MenuItem,
+    IconButton,
+    Tooltip,
+    Divider,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
+    TextField,
+    Switch,
+    Paper,
+    Alert,
+} from "@mui/material";
+import { ChatUpLogo, ChatUpTitle, ChatUpVersionBadge } from "../components/ChatUpLogo";
+import { Login } from "./Login";
+import { PrivacyPolicy } from "./PrivacyPolicy";
+import { TermsOfService } from "./TermsOfService";
+import Brightness4Icon from "@mui/icons-material/Brightness4";
+import Brightness7Icon from "@mui/icons-material/Brightness7";
+import LoginIcon from "@mui/icons-material/Login";
+import RocketLaunchIcon from "@mui/icons-material/RocketLaunch";
+import QrCode2Icon from "@mui/icons-material/QrCode2";
+import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
+import DescriptionIcon from "@mui/icons-material/Description";
+import HowToVoteIcon from "@mui/icons-material/HowToVote";
+import VideoCallIcon from "@mui/icons-material/VideoCall";
+import PaymentsIcon from "@mui/icons-material/Payments";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import SecurityIcon from "@mui/icons-material/Security";
+import PublicIcon from "@mui/icons-material/Public";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import VerifiedIcon from "@mui/icons-material/Verified";
+import CloseIcon from "@mui/icons-material/Close";
+import { useTranslation } from "react-i18next";
+import { useAppTheme } from "../theme/ThemeContext";
+
+export const LandingPage: React.FC = () => {
+    const { t, i18n } = useTranslation();
+    const { mode, toggleColorMode } = useAppTheme();
+
+    const [pageView, setPageView] = useState<"landing" | "login" | "privacy" | "terms">(() =>
+        window.location.pathname === "/login" ? "login" : "landing"
+    );
+
+    const [yearlyBilling, setYearlyBilling] = useState(true);
+    const [openPilotModal, setOpenPilotModal] = useState(false);
+    const [selectedPlanName, setSelectedPlanName] = useState("Club Executive");
+    const [pilotSubmitted, setPilotSubmitted] = useState(false);
+
+    // Pilot Form State
+    const [orgName, setOrgName] = useState("");
+    const [countryDistrict, setCountryDistrict] = useState("");
+    const [contactName, setContactName] = useState("");
+    const [contactEmail, setContactEmail] = useState("");
+    const [memberCount, setMemberCount] = useState("45");
+
+    const handleLanguageChange = (lang: string) => {
+        i18n.changeLanguage(lang);
+        localStorage.setItem("chatup_lang", lang);
+    };
+
+    const scrollToSection = (id: string) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.scrollIntoView({ behavior: "smooth" });
+        }
+    };
+
+    const handleOpenPilot = (planLabel: string) => {
+        setSelectedPlanName(planLabel);
+        setPilotSubmitted(false);
+        setOpenPilotModal(true);
+    };
+
+    const handlePilotSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        setPilotSubmitted(true);
+    };
+
+    if (pageView === "login") {
+        return <Login onBack={() => setPageView("landing")} />;
+    }
+
+    if (pageView === "privacy") {
+        return <PrivacyPolicy onBack={() => setPageView("landing")} />;
+    }
+
+    if (pageView === "terms") {
+        return <TermsOfService onBack={() => setPageView("landing")} />;
+    }
+
+    const activeLang = i18n.language.startsWith("fi")
+        ? "fi"
+        : i18n.language.startsWith("sv")
+            ? "sv"
+            : i18n.language.startsWith("de")
+                ? "de"
+                : "en";
+
+    const features = [
+        {
+            icon: <QrCode2Icon sx={{ fontSize: 38, color: "#F2A900" }} />,
+            title: t("web_feat_1_title", "Digital ID Card & QR Verification"),
+            desc: t(
+                "web_feat_1_desc",
+                "Apple Wallet-inspired digital pass with HMAC-SHA256 cryptographic QR codes. Scan with any smartphone at conventions without login."
+            ),
+        },
+        {
+            icon: <AccountBalanceWalletIcon sx={{ fontSize: 38, color: "#10B981" }} />,
+            title: t("web_feat_2_title", "General Ledger & Excel Studio"),
+            desc: t(
+                "web_feat_2_desc",
+                "In-browser spreadsheet studio with auto-sum formulas, presidential approval locks, and multi-sheet .xlsx exports ready for statutory auditors."
+            ),
+        },
+        {
+            icon: <DescriptionIcon sx={{ fontSize: 38, color: "#3B82F6" }} />,
+            title: t("web_feat_3_title", "Word-Style Meeting Minutes (MOM)"),
+            desc: t(
+                "web_feat_3_desc",
+                "Rich-text editor with real-time 60s editing locks. Automatically stamps your club crest and statutory signatures onto official A4 letterheads."
+            ),
+        },
+        {
+            icon: <HowToVoteIcon sx={{ fontSize: 38, color: "#F59E0B" }} />,
+            title: t("web_feat_4_title", "Cryptographic Secret Voting"),
+            desc: t(
+                "web_feat_4_desc",
+                "100% zero-knowledge anonymous elections and board resolutions. Enforces one vote per member while keeping ballot choices strictly unlinked."
+            ),
+        },
+        {
+            icon: <VideoCallIcon sx={{ fontSize: 38, color: "#10B981" }} />,
+            title: t("web_feat_5_title", "Built-In WebRTC Video Meetings"),
+            desc: t(
+                "web_feat_5_desc",
+                "Replace costly Zoom subscriptions with integrated HD audio/video rooms, screen sharing, host controls, and live pulsating dashboard alerts."
+            ),
+        },
+        {
+            icon: <PaymentsIcon sx={{ fontSize: 38, color: "#8B5CF6" }} />,
+            title: t("web_feat_6_title", "SEPA Reference Dues & Social Wall"),
+            desc: t(
+                "web_feat_6_desc",
+                "Automated Finnish Viitenumero & SEPA IBAN invoicing with 2-way treasurer verification, plus an encrypted club community feed."
+            ),
+        },
+    ];
+
+    return (
+        <Box sx={{ minHeight: "100vh", bgcolor: "background.default", overflowX: "hidden" }}>
+            {/* ================= STICKY GLASSMORPHIC NAVIGATION BAR ================= */}
+            <AppBar
+                position="sticky"
+                elevation={0}
+                sx={{
+                    bgcolor: mode === "light" ? "rgba(0, 35, 82, 0.94)" : "rgba(15, 23, 42, 0.92)",
+                    backdropFilter: "blur(18px)",
+                    borderBottom: "1px solid rgba(242, 169, 0, 0.3)",
+                }}
+            >
+                <Toolbar sx={{ justifyContent: "space-between", px: { xs: 1.5, sm: 4 }, minHeight: { xs: 62, sm: 70 } }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                        <ChatUpLogo size={34} />
+                        <Typography variant="h6" sx={{ fontWeight: 900, color: "white", display: "flex", alignItems: "center" }}>
+                            <ChatUpTitle color="white" />
+                            <Box sx={{ display: { xs: "none", sm: "inline-block" } }}>
+                                <ChatUpVersionBadge version="v1.4.0" />
+                            </Box>
+                        </Typography>
+                    </Box>
+
+                    {/* Desktop Navigation Links */}
+                    <Stack direction="row" spacing={3} sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}>
+                        <Button color="inherit" onClick={() => scrollToSection("features")} sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                            {t("web_nav_features", "Features")}
+                        </Button>
+                        <Button color="inherit" onClick={() => scrollToSection("pricing")} sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                            {t("web_nav_pricing", "Pricing")}
+                        </Button>
+                        <Button color="inherit" onClick={() => scrollToSection("security")} sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                            {t("web_nav_security", "EU GDPR")}
+                        </Button>
+                    </Stack>
+
+                    {/* Right Controls: Language, Theme, Sign In */}
+                    <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center" }}>
+                        <Select
+                            size="small"
+                            value={activeLang}
+                            onChange={(e) => handleLanguageChange(e.target.value)}
+                            sx={{
+                                bgcolor: "rgba(255, 255, 255, 0.14)",
+                                color: "white",
+                                borderRadius: 2,
+                                fontSize: "0.82rem",
+                                fontWeight: 800,
+                                "& .MuiSelect-select": { py: 0.5, px: 1 },
+                                "& .MuiSvgIcon-root": { color: "white" },
+                            }}
+                        >
+                            <MenuItem value="en">EN</MenuItem>
+                            <MenuItem value="fi">FI</MenuItem>
+                            <MenuItem value="sv">SV</MenuItem>
+                            <MenuItem value="de">DE</MenuItem>
+                        </Select>
+
+                        <Tooltip title={mode === "dark" ? t("light_mode", "Day Mode") : t("dark_mode", "Night Mode")}>
+                            <IconButton onClick={toggleColorMode} color="inherit" size="small">
+                                {mode === "dark" ? <Brightness7Icon fontSize="small" /> : <Brightness4Icon fontSize="small" />}
+                            </IconButton>
+                        </Tooltip>
+
+                        <Button
+                            variant="contained"
+                            startIcon={<LoginIcon />}
+                            onClick={() => setPageView("login")}
+                            sx={{
+                                bgcolor: "#F2A900",
+                                color: "#002F6C",
+                                fontWeight: 900,
+                                borderRadius: 2.5,
+                                px: { xs: 1.5, sm: 2.5 },
+                                minHeight: 38,
+                                fontSize: { xs: "0.82rem", sm: "0.9rem" },
+                                "&:hover": { bgcolor: "#d99800" },
+                            }}
+                        >
+                            {t("sign_in_button", "Sign In")}
+                        </Button>
+                    </Stack>
+                </Toolbar>
+            </AppBar>
+
+            {/* ================= NEXT-GEN HERO SECTION ================= */}
+            <Box
+                sx={{
+                    position: "relative",
+                    background: "linear-gradient(145deg, #00122e 0%, #002F6C 60%, #001a3d 100%)",
+                    color: "white",
+                    pt: { xs: 6, md: 10 },
+                    pb: { xs: 8, md: 12 },
+                    overflow: "hidden",
+                }}
+            >
+                {/* Animated Ambient Glow Orbs */}
+                <Box
+                    sx={{
+                        position: "absolute",
+                        top: -80,
+                        right: -80,
+                        width: 380,
+                        height: 380,
+                        borderRadius: "50%",
+                        background: "radial-gradient(circle, rgba(242, 169, 0, 0.22) 0%, rgba(242, 169, 0, 0) 70%)",
+                        animation: "floatOrb 8s ease-in-out infinite",
+                        "@keyframes floatOrb": {
+                            "0%, 100%": { transform: "translate(0px, 0px) scale(1)" },
+                            "50%": { transform: "translate(-30px, 25px) scale(1.08)" },
+                        },
+                        pointerEvents: "none",
+                    }}
+                />
+
+                <Container maxWidth="lg" sx={{ position: "relative", zIndex: 2 }}>
+                    <Box
+                        sx={{
+                            display: "grid",
+                            gridTemplateColumns: { xs: "1fr", md: "1.15fr 0.85fr" },
+                            gap: { xs: 5, md: 6 },
+                            alignItems: "center",
+                        }}
+                    >
+                        {/* Hero Left Text */}
+                        <Box>
+                            <Chip
+                                icon={<SecurityIcon sx={{ color: "#10B981 !important", fontSize: 18 }} />}
+                                label={t("web_hero_badge", "EU AWS Frankfurt • 100% GDPR Compliant • Global Civic-OS")}
+                                sx={{
+                                    bgcolor: "rgba(255, 255, 255, 0.1)",
+                                    color: "white",
+                                    fontWeight: 800,
+                                    mb: 2.5,
+                                    border: "1px solid rgba(255, 255, 255, 0.2)",
+                                    backdropFilter: "blur(8px)",
+                                    maxWidth: "100%",
+                                    height: "auto",
+                                    py: 0.5,
+                                    "& .MuiChip-label": { whiteSpace: "normal" },
+                                }}
+                            />
+
+                            <Typography
+                                variant="h2"
+                                sx={{
+                                    fontWeight: 900,
+                                    fontSize: { xs: "2rem", sm: "2.8rem", md: "3.35rem" },
+                                    lineHeight: 1.15,
+                                    mb: 2.5,
+                                    letterSpacing: "-0.02em",
+                                }}
+                            >
+                                {t("web_hero_title_1", "The Digital Operating System for")}{" "}
+                                <Box
+                                    component="span"
+                                    sx={{
+                                        background: "linear-gradient(90deg, #F2A900 0%, #FFD54F 50%, #F2A900 100%)",
+                                        backgroundSize: "200% auto",
+                                        WebkitBackgroundClip: "text",
+                                        WebkitTextFillColor: "transparent",
+                                        animation: "shimmerText 4s linear infinite",
+                                        "@keyframes shimmerText": {
+                                            "0%": { backgroundPosition: "0% center" },
+                                            "100%": { backgroundPosition: "200% center" },
+                                        },
+                                    }}
+                                >
+                                    {t("web_hero_title_2", "Modern Civic Associations")}
+                                </Box>
+                            </Typography>
+
+                            <Typography
+                                variant="h6"
+                                sx={{
+                                    color: "rgba(255, 255, 255, 0.85)",
+                                    fontWeight: 500,
+                                    lineHeight: 1.6,
+                                    mb: 4,
+                                    fontSize: { xs: "1rem", sm: "1.18rem" },
+                                }}
+                            >
+                                {t(
+                                    "web_hero_subtitle",
+                                    "Unify treasury bookkeeping, SEPA Viitenumero dues, Word-style meeting minutes, cryptographic secret voting, and WebRTC video calls in one senior-friendly platform."
+                                )}
+                            </Typography>
+
+                            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                                <Button
+                                    variant="contained"
+                                    size="large"
+                                    startIcon={<RocketLaunchIcon />}
+                                    onClick={() => handleOpenPilot("Club Executive (60-Day Pilot)")}
+                                    sx={{
+                                        bgcolor: "#F2A900",
+                                        color: "#002F6C",
+                                        fontWeight: 900,
+                                        px: 3.5,
+                                        py: 1.6,
+                                        borderRadius: 3,
+                                        fontSize: "1.05rem",
+                                        boxShadow: "0 10px 28px rgba(242, 169, 0, 0.4)",
+                                        transition: "transform 0.2s",
+                                        "&:hover": { bgcolor: "#d99800", transform: "translateY(-2px)" },
+                                    }}
+                                >
+                                    {t("web_cta_pilot", "Start 60-Day Free Pilot")}
+                                </Button>
+
+                                <Button
+                                    variant="outlined"
+                                    size="large"
+                                    endIcon={<ArrowForwardIcon />}
+                                    onClick={() => setPageView("login")}
+                                    sx={{
+                                        borderColor: "rgba(255, 255, 255, 0.45)",
+                                        color: "white",
+                                        fontWeight: 800,
+                                        px: 3.5,
+                                        py: 1.6,
+                                        borderRadius: 3,
+                                        fontSize: "1.05rem",
+                                        "&:hover": { borderColor: "white", bgcolor: "rgba(255, 255, 255, 0.08)" },
+                                    }}
+                                >
+                                    {t("web_cta_portal", "Club Member Sign In")}
+                                </Button>
+                            </Stack>
+                        </Box>
+
+                        {/* Hero Right Interactive Floating Cards Mockup */}
+                        <Box
+                            sx={{
+                                position: "relative",
+                                animation: "floatHeroCard 6s ease-in-out infinite",
+                                "@keyframes floatHeroCard": {
+                                    "0%, 100%": { transform: "translateY(0px)" },
+                                    "50%": { transform: "translateY(-12px)" },
+                                },
+                            }}
+                        >
+                            {/* Mockup Wallet Card */}
+                            <Paper
+                                elevation={16}
+                                sx={{
+                                    p: 3,
+                                    borderRadius: 5,
+                                    background: "linear-gradient(150deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.04) 100%)",
+                                    backdropFilter: "blur(24px)",
+                                    border: "1.5px solid rgba(242, 169, 0, 0.5)",
+                                    color: "white",
+                                    boxShadow: "0 30px 60px rgba(0, 0, 0, 0.5)",
+                                }}
+                            >
+                                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
+                                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.2 }}>
+                                        <ChatUpLogo size={38} />
+                                        <Box>
+                                            <Typography variant="caption" sx={{ color: "#F2A900", fontWeight: 900, letterSpacing: 1.5, display: "block" }}>
+                                                DIGITAL WALLET PASS
+                                            </Typography>
+                                            <Typography variant="subtitle1" sx={{ fontWeight: 900 }}>
+                                                Helsinki Civic Association
+                                            </Typography>
+                                        </Box>
+                                    </Box>
+                                    <VerifiedIcon sx={{ color: "#10B981", fontSize: 28 }} />
+                                </Box>
+
+                                <Divider sx={{ borderColor: "rgba(255,255,255,0.15)", my: 2 }} />
+
+                                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2.5 }}>
+                                    <Box>
+                                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)" }}>MEMBER STATUS</Typography>
+                                        <Typography variant="h6" sx={{ fontWeight: 900 }}>Ari Soininen • President</Typography>
+                                        <Chip
+                                            label="DUES PAID • 2026"
+                                            size="small"
+                                            sx={{ bgcolor: "#10B981", color: "white", fontWeight: 900, mt: 0.8, height: 22 }}
+                                        />
+                                    </Box>
+                                    <Box sx={{ p: 1, bgcolor: "white", borderRadius: 2 }}>
+                                        <QrCode2Icon sx={{ fontSize: 56, color: "#002F6C" }} />
+                                    </Box>
+                                </Box>
+
+                                {/* Mini Live Radar Strip Inside Mockup */}
+                                <Box
+                                    sx={{
+                                        p: 1.5,
+                                        borderRadius: 3,
+                                        bgcolor: "rgba(16, 185, 129, 0.16)",
+                                        border: "1px solid #10B981",
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                    }}
+                                >
+                                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                        <Box
+                                            sx={{
+                                                width: 10,
+                                                height: 10,
+                                                borderRadius: "50%",
+                                                bgcolor: "#10B981",
+                                                animation: "pingDot 1.8s infinite",
+                                                "@keyframes pingDot": {
+                                                    "0%": { boxShadow: "0 0 0 0 rgba(16, 185, 129, 0.8)" },
+                                                    "70%": { boxShadow: "0 0 0 8px rgba(16, 185, 129, 0)" },
+                                                    "100%": { boxShadow: "0 0 0 0 rgba(16, 185, 129, 0)" },
+                                                },
+                                            }}
+                                        />
+                                        <Typography variant="caption" sx={{ fontWeight: 900, letterSpacing: 0.5 }}>
+                                            LIVE WEBRTC HALL ACTIVE
+                                        </Typography>
+                                    </Box>
+                                    <Typography variant="caption" sx={{ fontWeight: 800, color: "#F2A900" }}>
+                                        1-Click Join →
+                                    </Typography>
+                                </Box>
+                            </Paper>
+                        </Box>
+                    </Box>
+                </Container>
+            </Box>
+
+            {/* ================= GLOBAL ORGANIZATIONS TRUST STRIP ================= */}
+            <Box sx={{ py: 3.5, bgcolor: mode === "light" ? "#F1F5F9" : "#111827", borderBottom: "1px solid", borderColor: "divider" }}>
+                <Container maxWidth="lg">
+                    <Typography variant="caption" sx={{ display: "block", textAlign: "center", fontWeight: 800, color: "text.secondary", letterSpacing: 1.5, mb: 2 }}>
+                        {t("web_trusted_by", "ENGINEERED FOR INTERNATIONAL ASSOCIATIONS & NON-PROFITS WORLDWIDE")}
+                    </Typography>
+                    <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: { xs: 2, sm: 4 }, alignItems: "center" }}>
+                        {[
+                            "🦁 Lions Clubs International",
+                            "⚙️ Rotary International",
+                            "🌟 Leo Clubs",
+                            "🌍 UNICEF Committees",
+                            "🏛️ JCI Chapters",
+                            "🇫🇮 European Societies (ry)",
+                        ].map((org, idx) => (
+                            <Typography key={idx} variant="subtitle2" sx={{ fontWeight: 800, color: "text.primary", opacity: 0.85 }}>
+                                {org}
+                            </Typography>
+                        ))}
+                    </Box>
+                </Container>
+            </Box>
+
+            {/* ================= 6-CARD FEATURE BENTO GRID ================= */}
+            <Container id="features" maxWidth="lg" sx={{ py: { xs: 7, md: 10 } }}>
+                <Box sx={{ textAlign: "center", maxWidth: 680, mx: "auto", mb: 6 }}>
+                    <Chip label={t("web_features_kicker", "ALL-IN-ONE PLATFORM")} color="primary" size="small" sx={{ fontWeight: 900, mb: 1.5 }} />
+                    <Typography variant="h3" sx={{ fontWeight: 900, color: "primary.main", fontSize: { xs: "1.8rem", sm: "2.4rem" }, mb: 1.5 }}>
+                        {t("web_features_heading", "Everything Your Association Needs. Zero Fragmentation.")}
+                    </Typography>
+                    <Typography variant="body1" color="text.secondary">
+                        {t("web_features_subheading", "Replace WhatsApp, Zoom, scattered Word documents, and complex desktop spreadsheets with one intuitive cloud workspace.")}
+                    </Typography>
+                </Box>
+
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "repeat(3, 1fr)" }, gap: 3 }}>
+                    {features.map((feat, idx) => (
+                        <Card
+                            key={idx}
+                            elevation={2}
+                            sx={{
+                                borderRadius: 4,
+                                p: 1,
+                                transition: "transform 0.25s ease, box-shadow 0.25s ease",
+                                border: "1px solid",
+                                borderColor: "divider",
+                                "&:hover": {
+                                    transform: "translateY(-8px)",
+                                    boxShadow: "0 20px 36px rgba(0, 47, 108, 0.14)",
+                                    borderColor: "#F2A900",
+                                },
+                            }}
+                        >
+                            <CardContent sx={{ p: 3 }}>
+                                <Box
+                                    sx={{
+                                        width: 64,
+                                        height: 64,
+                                        borderRadius: 3,
+                                        bgcolor: "rgba(0, 47, 108, 0.06)",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        mb: 2.5,
+                                    }}
+                                >
+                                    {feat.icon}
+                                </Box>
+                                <Typography variant="h6" sx={{ fontWeight: 900, mb: 1, color: "text.primary" }}>
+                                    {feat.title}
+                                </Typography>
+                                <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.65 }}>
+                                    {feat.desc}
+                                </Typography>
+                            </CardContent>
+                        </Card>
+                    ))}
+                </Box>
+            </Container>
+
+            {/* ================= COMMERCIAL PRICING MATRIX ================= */}
+            <Box id="pricing" sx={{ py: { xs: 7, md: 10 }, bgcolor: mode === "light" ? "#F8FAFC" : "#0F172A" }}>
+                <Container maxWidth="lg">
+                    <Box sx={{ textAlign: "center", maxWidth: 680, mx: "auto", mb: 5 }}>
+                        <Chip label={t("web_pricing_kicker", "TRANSPARENT SAAS PRICING")} color="warning" size="small" sx={{ fontWeight: 900, mb: 1.5 }} />
+                        <Typography variant="h3" sx={{ fontWeight: 900, color: "primary.main", fontSize: { xs: "1.8rem", sm: "2.4rem" }, mb: 1.5 }}>
+                            {t("web_pricing_heading", "Simple, Predictable Plans for Every Club Size")}
+                        </Typography>
+                        <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+                            {t("web_pricing_sub", "Zero hidden transaction commissions on SEPA bank transfers. 60-day risk-free pilot included.")}
+                        </Typography>
+
+                        {/* Monthly / Yearly Toggle */}
+                        <Box sx={{ display: "inline-flex", alignItems: "center", gap: 1.5, bgcolor: "background.paper", px: 2.5, py: 0.8, borderRadius: 4, border: "1px solid", borderColor: "divider" }}>
+                            <Typography variant="body2" sx={{ fontWeight: !yearlyBilling ? 900 : 600 }}>
+                                {t("web_monthly", "Monthly")}
+                            </Typography>
+                            <Switch checked={yearlyBilling} onChange={(e) => setYearlyBilling(e.target.checked)} color="primary" />
+                            <Typography variant="body2" sx={{ fontWeight: yearlyBilling ? 900 : 600 }}>
+                                {t("web_yearly", "Yearly")}
+                            </Typography>
+                            <Chip label={t("web_save_badge", "Save 17% + €0 Setup")} size="small" color="success" sx={{ fontWeight: 900 }} />
+                        </Box>
+                    </Box>
+
+                    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 3, alignItems: "stretch" }}>
+                        {/* Tier 1: Flex Per-Person */}
+                        <Card elevation={2} sx={{ borderRadius: 4, display: "flex", flexDirection: "column", justifyContent: "space-between", p: 3 }}>
+                            <Box>
+                                <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
+                                    {t("plan_flex_name", "Flex Per-Member Plan")}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    {t("web_plan_flex_desc", "Ideal for small local societies & micro-chapters (5–20 members)")}
+                                </Typography>
+                                <Typography variant="h3" sx={{ fontWeight: 900, my: 2.5, color: "text.primary" }}>
+                                    €{yearlyBilling ? "8.60" : "0.86"}
+                                    <Typography component="span" variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                                        {" "}/ {t("web_per_member", "member")} / {yearlyBilling ? t("per_year", "Year") : t("per_month", "Month")}
+                                    </Typography>
+                                </Typography>
+                                <Divider sx={{ mb: 2 }} />
+                                <Stack spacing={1.2}>
+                                    {[
+                                        "Digital Membership Cards & QR",
+                                        "General & Board Chat Channels",
+                                        "Events, Calendar & Duty Shifts",
+                                        "Cryptographic Secret Voting",
+                                    ].map((item, i) => (
+                                        <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                            <CheckCircleIcon color="success" fontSize="small" />
+                                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{item}</Typography>
+                                        </Box>
+                                    ))}
+                                </Stack>
+                            </Box>
+                            <Button
+                                fullWidth
+                                variant="outlined"
+                                size="large"
+                                onClick={() => handleOpenPilot("Flex Per-Member Plan")}
+                                sx={{ mt: 4, fontWeight: 900, borderRadius: 3 }}
+                            >
+                                {t("web_start_pilot_btn", "Start 60-Day Pilot")}
+                            </Button>
+                        </Card>
+
+                        {/* Tier 2: Club Executive (Most Popular) */}
+                        <Card
+                            elevation={8}
+                            sx={{
+                                borderRadius: 4,
+                                display: "flex",
+                                flexDirection: "column",
+                                justifyContent: "space-between",
+                                p: 3,
+                                border: "2.5px solid #F2A900",
+                                position: "relative",
+                                transform: { md: "scale(1.03)" },
+                            }}
+                        >
+                            <Chip
+                                label={t("web_most_popular", "MOST POPULAR")}
+                                sx={{
+                                    position: "absolute",
+                                    top: 16,
+                                    right: 16,
+                                    bgcolor: "#F2A900",
+                                    color: "#002F6C",
+                                    fontWeight: 900,
+                                }}
+                            />
+                            <Box>
+                                <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
+                                    {t("plan_exec_name", "Club Executive Plan")}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    {t("web_plan_exec_desc", "Built for Lions, Rotary & JCI chapters (up to 75 members)")}
+                                </Typography>
+                                <Typography variant="h3" sx={{ fontWeight: 900, my: 2.5, color: "primary.main" }}>
+                                    €{yearlyBilling ? "490" : "49"}
+                                    <Typography component="span" variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                                        {" "}/ {t("web_per_club", "club")} / {yearlyBilling ? t("per_year", "Year") : t("per_month", "Month")}
+                                    </Typography>
+                                </Typography>
+                                <Divider sx={{ mb: 2 }} />
+                                <Stack spacing={1.2}>
+                                    {[
+                                        "Everything in Flex Plan",
+                                        "Built-In WebRTC Video Meetings",
+                                        "Word MOM Editor & A4 Letterheads",
+                                        "Excel Studio & Auditor .xlsx Export",
+                                        "Custom Club Crest & Brand Colors",
+                                        "SEPA Viitenumero Invoice Engine",
+                                    ].map((item, i) => (
+                                        <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                            <CheckCircleIcon color="success" fontSize="small" />
+                                            <Typography variant="body2" sx={{ fontWeight: 700 }}>{item}</Typography>
+                                        </Box>
+                                    ))}
+                                </Stack>
+                            </Box>
+                            <Button
+                                fullWidth
+                                variant="contained"
+                                size="large"
+                                onClick={() => handleOpenPilot("Club Executive Plan")}
+                                sx={{ mt: 4, fontWeight: 900, borderRadius: 3, bgcolor: "#002F6C", "&:hover": { bgcolor: "#001f4d" } }}
+                            >
+                                {t("web_start_pilot_btn", "Start 60-Day Pilot")}
+                            </Button>
+                        </Card>
+
+                        {/* Tier 3: District / Federation Wholesale */}
+                        <Card elevation={2} sx={{ borderRadius: 4, display: "flex", flexDirection: "column", justifyContent: "space-between", p: 3 }}>
+                            <Box>
+                                <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
+                                    {t("plan_district_name", "District Wholesale License")}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    {t("web_plan_dist_desc", "For Regional Districts & National Federations (10+ clubs)")}
+                                </Typography>
+                                <Typography variant="h3" sx={{ fontWeight: 900, my: 2.5, color: "text.primary" }}>
+                                    €320
+                                    <Typography component="span" variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                                        {" "}/ {t("web_per_club", "club")} / {t("per_year", "Year")}
+                                    </Typography>
+                                </Typography>
+                                <Divider sx={{ mb: 2 }} />
+                                <Stack spacing={1.2}>
+                                    {[
+                                        "Full Club Executive Suite for All Clubs",
+                                        "District Governor Command Center",
+                                        "1-Click Circular Broadcasts (Piirikirjeet)",
+                                        "District Convention Calendar Sync",
+                                        "Dedicated Onboarding & Migration",
+                                    ].map((item, i) => (
+                                        <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                            <CheckCircleIcon color="success" fontSize="small" />
+                                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{item}</Typography>
+                                        </Box>
+                                    ))}
+                                </Stack>
+                            </Box>
+                            <Button
+                                fullWidth
+                                variant="outlined"
+                                size="large"
+                                onClick={() => handleOpenPilot("District Wholesale License")}
+                                sx={{ mt: 4, fontWeight: 900, borderRadius: 3 }}
+                            >
+                                {t("web_contact_sales", "Request District Demo")}
+                            </Button>
+                        </Card>
+                    </Box>
+                </Container>
+            </Box>
+
+            {/* ================= SECURITY & GDPR FOOTER ================= */}
+            <Box id="security" sx={{ py: 6, bgcolor: "#001738", color: "white" }}>
+                <Container maxWidth="lg">
+                    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 3, mb: 4 }}>
+                        <Box>
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                                <ChatUpLogo size={32} />
+                                <Typography variant="h6" sx={{ fontWeight: 900 }}>
+                                    <ChatUpTitle color="white" />
+                                </Typography>
+                            </Box>
+                            <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.7)", maxWidth: 420 }}>
+                                {t("web_footer_desc", "Built in Finland for civic associations across the globe. Hosted securely in AWS Europe Central 1 (Frankfurt).")}
+                            </Typography>
+                        </Box>
+
+                        <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1 }}>
+                            <Chip icon={<PublicIcon sx={{ color: "#F2A900 !important" }} />} label="4 Languages (EN/FI/SV/DE)" sx={{ bgcolor: "rgba(255,255,255,0.1)", color: "white", fontWeight: 700 }} />
+                            <Chip icon={<SecurityIcon sx={{ color: "#10B981 !important" }} />} label="100% EU GDPR Compliant" sx={{ bgcolor: "rgba(255,255,255,0.1)", color: "white", fontWeight: 700 }} />
+                        </Stack>
+                    </Box>
+
+                    <Divider sx={{ borderColor: "rgba(255,255,255,0.15)", mb: 3 }} />
+
+                    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
+                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)" }}>
+                            © 2026 ChatUp SaaS (chatup.fi) • All rights reserved.
+                        </Typography>
+                        <Stack direction="row" spacing={3}>
+                            <Typography
+                                variant="caption"
+                                onClick={() => setPageView("privacy")}
+                                sx={{ cursor: "pointer", textDecoration: "underline", color: "rgba(255,255,255,0.8)" }}
+                            >
+                                {t("privacy_policy_link", "Privacy Policy")}
+                            </Typography>
+                            <Typography
+                                variant="caption"
+                                onClick={() => setPageView("terms")}
+                                sx={{ cursor: "pointer", textDecoration: "underline", color: "rgba(255,255,255,0.8)" }}
+                            >
+                                {t("terms_of_service_link", "Terms of Service")}
+                            </Typography>
+                            <Typography
+                                variant="caption"
+                                onClick={() => setPageView("login")}
+                                sx={{ cursor: "pointer", fontWeight: 800, color: "#F2A900" }}
+                            >
+                                {t("sign_in_button", "Sign In")}
+                            </Typography>
+                        </Stack>
+                    </Box>
+                </Container>
+            </Box>
+
+            {/* ================= 60-DAY FREE PILOT REQUEST MODAL ================= */}
+            <Dialog
+                open={openPilotModal}
+                onClose={() => setOpenPilotModal(false)}
+                maxWidth="xs"
+                fullWidth
+                sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 4 } }}
+            >
+                <DialogTitle sx={{ fontWeight: 900, color: "primary.main", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span>🚀 {t("web_pilot_modal_title", "Request 60-Day Free Pilot")}</span>
+                    <IconButton size="small" onClick={() => setOpenPilotModal(false)}>
+                        <CloseIcon fontSize="small" />
+                    </IconButton>
+                </DialogTitle>
+                <Box component="form" onSubmit={handlePilotSubmit}>
+                    <DialogContent dividers>
+                        {pilotSubmitted ? (
+                            <Alert severity="success" sx={{ borderRadius: 3 }}>
+                                <Typography variant="subtitle2" sx={{ fontWeight: 900 }}>
+                                    {t("web_pilot_success_title", "Pilot Request Received!")}
+                                </Typography>
+                                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                                    {t(
+                                        "web_pilot_success_desc",
+                                        "Thank you! Your club workspace request has been recorded. Our onboarding team in Finland will reach out shortly with your workspace credentials."
+                                    )}
+                                </Typography>
+                            </Alert>
+                        ) : (
+                            <Stack spacing={1.5}>
+                                <Chip label={`Selected: ${selectedPlanName}`} color="primary" size="small" sx={{ fontWeight: 800, alignSelf: "flex-start" }} />
+                                <TextField
+                                    fullWidth
+                                    required
+                                    size="small"
+                                    label={t("club_name", "Club / Association Name")}
+                                    value={orgName}
+                                    onChange={(e) => setOrgName(e.target.value)}
+                                    placeholder="e.g. Lions Club Varkaus"
+                                />
+                                <TextField
+                                    fullWidth
+                                    required
+                                    size="small"
+                                    label={t("web_country_district", "Country & District (if applicable)")}
+                                    value={countryDistrict}
+                                    onChange={(e) => setCountryDistrict(e.target.value)}
+                                    placeholder="e.g. Finland, District 107-K"
+                                />
+                                <TextField
+                                    fullWidth
+                                    required
+                                    size="small"
+                                    label={t("member_name", "Your Full Name")}
+                                    value={contactName}
+                                    onChange={(e) => setContactName(e.target.value)}
+                                />
+                                <TextField
+                                    fullWidth
+                                    required
+                                    type="email"
+                                    size="small"
+                                    label={t("email_label", "Official Email Address")}
+                                    value={contactEmail}
+                                    onChange={(e) => setContactEmail(e.target.value)}
+                                />
+                                <TextField
+                                    fullWidth
+                                    type="number"
+                                    size="small"
+                                    label={t("web_est_members", "Estimated Active Members")}
+                                    value={memberCount}
+                                    onChange={(e) => setMemberCount(e.target.value)}
+                                />
+                            </Stack>
+                        )}
+                    </DialogContent>
+                    <DialogActions sx={{ p: 2 }}>
+                        {pilotSubmitted ? (
+                            <Button fullWidth variant="contained" onClick={() => setOpenPilotModal(false)} sx={{ fontWeight: 800 }}>
+                                {t("close_btn", "Close")}
+                            </Button>
+                        ) : (
+                            <>
+                                <Button onClick={() => setOpenPilotModal(false)}>{t("cancel_btn", "Cancel")}</Button>
+                                <Button type="submit" variant="contained" sx={{ fontWeight: 900, bgcolor: "#002F6C" }}>
+                                    {t("web_submit_pilot", "Submit Pilot Request")}
+                                </Button>
+                            </>
+                        )}
+                    </DialogActions>
+                </Box>
+            </Dialog>
+        </Box>
+    );
+};

@@ -16,6 +16,7 @@ import {
 import { ChatUpLogo, ChatUpTitle } from "../components/ChatUpLogo";
 import { PrivacyPolicy } from "./PrivacyPolicy";
 import { TermsOfService } from "./TermsOfService";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import Brightness4Icon from "@mui/icons-material/Brightness4";
 import Brightness7Icon from "@mui/icons-material/Brightness7";
 import LanguageIcon from "@mui/icons-material/Language";
@@ -24,7 +25,7 @@ import { useAppTheme } from "../theme/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import apiClient from "../api/client";
 
-export const Login: React.FC = () => {
+export const Login: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     const { t, i18n } = useTranslation();
     const { mode, toggleColorMode } = useAppTheme();
     const { login } = useAuth();
@@ -34,6 +35,14 @@ export const Login: React.FC = () => {
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    const activeLang = i18n.language.startsWith("fi")
+        ? "fi"
+        : i18n.language.startsWith("sv")
+            ? "sv"
+            : i18n.language.startsWith("de")
+                ? "de"
+                : "en";
 
     const handleLanguageChange = (lang: string) => {
         i18n.changeLanguage(lang);
@@ -51,10 +60,8 @@ export const Login: React.FC = () => {
                 password,
             });
 
-            // Update AuthContext State
             login(response.data);
 
-            // Auto-set preferred language
             if (response.data.language) {
                 i18n.changeLanguage(response.data.language);
             }
@@ -75,14 +82,25 @@ export const Login: React.FC = () => {
 
     return (
         <Container maxWidth="sm" sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", py: 4 }}>
-            <Paper elevation={4} sx={{ p: 4, width: "100%", borderRadius: 4 }}>
-                {/* Top Bar: Night Mode & Language Switcher */}
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 3 }}>
+            <Paper elevation={4} sx={{ p: { xs: 3, sm: 4 }, width: "100%", borderRadius: 4 }}>
+                {/* Top Bar: Back to Website, Language Switcher & Night Mode */}
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 3, flexWrap: "wrap", gap: 1 }}>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                        {onBack && (
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                startIcon={<ArrowBackIcon />}
+                                onClick={onBack}
+                                sx={{ fontWeight: 800, borderRadius: 2, minHeight: 38, px: 1.5 }}
+                            >
+                                {t("web_back_home", "Website")}
+                            </Button>
+                        )}
                         <LanguageIcon color="primary" />
                         <Select
                             size="small"
-                            value={i18n.language}
+                            value={activeLang}
                             onChange={(e) => handleLanguageChange(e.target.value)}
                             sx={{ fontWeight: "bold" }}
                         >
@@ -101,7 +119,7 @@ export const Login: React.FC = () => {
                 </Box>
 
                 {/* Branding Title */}
-                <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1.5, mb: 2 }}>
+                <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1.5, mb: 2, textAlign: "center" }}>
                     <ChatUpLogo size={84} />
                     <Typography variant="h4" color="primary" sx={{ fontWeight: 900 }}>
                         <ChatUpTitle />
@@ -128,7 +146,7 @@ export const Login: React.FC = () => {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         margin="normal"
-                        placeholder="president@lionshelsinki.fi"
+                        placeholder="president@club.fi"
                     />
 
                     <TextField
@@ -157,19 +175,27 @@ export const Login: React.FC = () => {
                 {/* Footer Legal & GDPR Links */}
                 <Box sx={{ textAlign: "center", mt: 4 }}>
                     <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.8 }}>
-                        <span style={{ cursor: "pointer", textDecoration: "underline" }} onClick={() => setView("privacy")}>
+                        <Box
+                            component="span"
+                            onClick={() => setView("privacy")}
+                            sx={{ cursor: "pointer", textDecoration: "underline", "&:hover": { color: "primary.main" } }}
+                        >
                             {t("privacy_policy_link", "Privacy Policy")}
-                        </span>
+                        </Box>
                         {" • "}
-                        <span style={{ cursor: "pointer", textDecoration: "underline" }} onClick={() => setView("terms")}>
+                        <Box
+                            component="span"
+                            onClick={() => setView("terms")}
+                            sx={{ cursor: "pointer", textDecoration: "underline", "&:hover": { color: "primary.main" } }}
+                        >
                             {t("terms_of_service_link", "Terms of Service")}
-                        </span>
+                        </Box>
                         {" • "}
-                        <span style={{ fontWeight: 800, color: "success.main" }}>
+                        <Box component="span" sx={{ fontWeight: 800, color: "success.main" }}>
                             {t("gdpr_compliant_badge", "EU GDPR Compliant")}
-                        </span>
+                        </Box>
                     </Typography>
-                    <Typography variant="caption" color="primary" sx={{ display: "block", mt: 0.5, fontWeight: 700 }}>
+                    <Typography variant="caption" sx={{ display: "block", mt: 0.5, fontWeight: 700, color: "primary.main" }}>
                         {t("all_rights_reserved", "All rights reserved © 2027 chatup.fi")}
                     </Typography>
                 </Box>
