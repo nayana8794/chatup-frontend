@@ -25,7 +25,7 @@ import {
     Paper,
     Alert,
 } from "@mui/material";
-import { ChatUpLogo, ChatUpTitle, ChatUpVersionBadge } from "../components/ChatUpLogo";
+import { ChatUpLogo, ChatUpTitle, ChatUpVersionBadge, AnimatedHeroLogo } from "../components/ChatUpLogo";
 import { Login } from "./Login";
 import { PrivacyPolicy } from "./PrivacyPolicy";
 import { TermsOfService } from "./TermsOfService";
@@ -326,6 +326,10 @@ export const LandingPage: React.FC = () => {
                         }}
                     >
                         <Box>
+                            {/* High-Impact Eye-Catching Animated Logo Showcase */}
+                            <Box sx={{ mb: 3.5, display: "inline-block" }}>
+                                <AnimatedHeroLogo size={105} />
+                            </Box>
                             <Chip
                                 icon={<SecurityIcon sx={{ color: "#10B981 !important", fontSize: 18 }} />}
                                 label={t("web_hero_badge", "EU AWS Frankfurt • 100% GDPR Compliant • Global Civic-OS")}
