@@ -1840,7 +1840,8 @@ export const SuperAdminConsole: React.FC<{
                 <DialogActions sx={{ p: 2, justifyContent: "space-between" }}>
                     <Button
                         startIcon={copied ? <CheckCircleIcon color="success" /> : <ContentCopyIcon />}
-                        onClick={() => copyToClipboard(`ChatUp Portal: https://chatup-frontend-steel.vercel.app\nEmail: ${credentials?.email}\nPassword: ${credentials?.temp_password}`)}
+                        //onClick={() => copyToClipboard(`ChatUp Portal: https://chatup-frontend-steel.vercel.app\nEmail: ${credentials?.email}\nPassword: ${credentials?.temp_password}`)}
+                        onClick={() => copyToClipboard(`ChatUp Portal: https://chatup.fi\nEmail: ${credentials?.email}\nPassword: ${credentials?.temp_password}`)}
                         sx={{ fontWeight: 800 }}
                     >
                         {copied ? t("copied", "Copied!") : t("copy_credentials", "Copy Credentials")}
