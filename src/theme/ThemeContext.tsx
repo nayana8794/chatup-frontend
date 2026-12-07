@@ -1,5 +1,5 @@
 // chatup/frontend/src/theme/ThemeContext.tsx
-import React, { createContext, useContext, useState, useMemo, useCallback } from "react";
+import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from "react";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import CssBaseline from "@mui/material/CssBaseline";
 
@@ -20,6 +20,12 @@ interface ThemeContextType {
     ) => void;
 }
 
+const getTimeBasedThemeMode = (): "light" | "dark" => {
+    const hour = new Date().getHours();
+    // Daytime: 06:00 to 18:59 -> light; Nighttime: 19:00 to 05:59 -> dark
+    return hour >= 6 && hour < 19 ? "light" : "dark";
+};
+
 const ThemeContext = createContext<ThemeContextType>({
     mode: "light",
     toggleColorMode: () => { },
@@ -34,15 +40,38 @@ const ThemeContext = createContext<ThemeContextType>({
 export const useAppTheme = () => useContext(ThemeContext);
 
 export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [mode, setMode] = useState<"light" | "dark">("light");
+    const [mode, setMode] = useState<"light" | "dark">(() => {
+        const savedOverride = localStorage.getItem("chatup_theme_override");
+        if (savedOverride === "light" || savedOverride === "dark") {
+            return savedOverride;
+        }
+        return getTimeBasedThemeMode();
+    });
+
     const [primaryHex, setPrimaryHex] = useState<string | null>(() => localStorage.getItem("chatup_primary_color"));
     const [secondaryHex, setSecondaryHex] = useState<string | null>(() => localStorage.getItem("chatup_secondary_color"));
     const [clubLogo, setClubLogo] = useState<string | null>(() => localStorage.getItem("chatup_club_logo"));
     const [clubName, setClubName] = useState<string | null>(() => localStorage.getItem("chatup_club_name"));
     const [orgHeader, setOrgHeader] = useState<string | null>(() => localStorage.getItem("chatup_org_header"));
 
+    // Keep time-based theme synced automatically if user hasn't manually overridden it
+    useEffect(() => {
+        const interval = setInterval(() => {
+            const savedOverride = localStorage.getItem("chatup_theme_override");
+            if (!savedOverride) {
+                const autoMode = getTimeBasedThemeMode();
+                setMode((prev) => (prev !== autoMode ? autoMode : prev));
+            }
+        }, 60000);
+        return () => clearInterval(interval);
+    }, []);
+
     const toggleColorMode = () => {
-        setMode((prev) => (prev === "light" ? "dark" : "light"));
+        setMode((prev) => {
+            const next = prev === "light" ? "dark" : "light";
+            localStorage.setItem("chatup_theme_override", next);
+            return next;
+        });
     };
 
     const applyClubBranding = useCallback(

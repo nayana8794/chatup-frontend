@@ -75,7 +75,6 @@ export const LandingPage: React.FC = () => {
     const [selectedPlanName, setSelectedPlanName] = useState("Club Executive");
     const [pilotSubmitted, setPilotSubmitted] = useState(false);
 
-    // Live Pricing State synchronized with Super Admin Console Settings
     const [pricing, setPricing] = useState<PublicPricing>({
         per_member_monthly_eur: 0.86,
         per_member_yearly_eur: 8.60,
@@ -98,7 +97,6 @@ export const LandingPage: React.FC = () => {
             .catch(() => { });
     }, []);
 
-    // Pilot Form State
     const [orgName, setOrgName] = useState("");
     const [countryDistrict, setCountryDistrict] = useState("");
     const [contactName, setContactName] = useState("");
@@ -203,7 +201,7 @@ export const LandingPage: React.FC = () => {
         pricing.one_time_setup_fee_eur > 0
             ? pricing.waive_setup_fee_on_yearly && yearlyBilling
                 ? t("web_save_badge", "Save 17% + €0 Setup")
-                : `+ €${pricing.one_time_setup_fee_eur.toFixed(0)} Setup`
+                : `+ €${pricing.one_time_setup_fee_eur.toFixed(0)} ${t("web_setup_suffix", "Setup")}`
             : t("web_save_badge_no_setup", "Save 17%");
 
     return (
@@ -395,7 +393,7 @@ export const LandingPage: React.FC = () => {
                                     variant="contained"
                                     size="large"
                                     startIcon={<RocketLaunchIcon />}
-                                    onClick={() => handleOpenPilot(`Club Executive (${pricing.default_trial_days}-Day Pilot)`)}
+                                    onClick={() => handleOpenPilot(`${t("plan_exec_name", "Club Executive")} (${pricing.default_trial_days}-Day Pilot)`)}
                                     sx={{
                                         bgcolor: "#F2A900",
                                         color: "#002F6C",
@@ -460,10 +458,10 @@ export const LandingPage: React.FC = () => {
                                         <ChatUpLogo size={38} />
                                         <Box>
                                             <Typography variant="caption" sx={{ color: "#F2A900", fontWeight: 900, letterSpacing: 1.5, display: "block" }}>
-                                                DIGITAL WALLET PASS
+                                                {t("web_mockup_pass", "DIGITAL WALLET PASS")}
                                             </Typography>
                                             <Typography variant="subtitle1" sx={{ fontWeight: 900 }}>
-                                                Helsinki Civic Association
+                                                {t("web_mockup_club", "Helsinki Civic Association")}
                                             </Typography>
                                         </Box>
                                     </Box>
@@ -474,10 +472,14 @@ export const LandingPage: React.FC = () => {
 
                                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2.5 }}>
                                     <Box>
-                                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)" }}>MEMBER STATUS</Typography>
-                                        <Typography variant="h6" sx={{ fontWeight: 900 }}>Ari Soininen • President</Typography>
+                                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)" }}>
+                                            {t("web_mockup_status", "MEMBER STATUS")}
+                                        </Typography>
+                                        <Typography variant="h6" sx={{ fontWeight: 900 }}>
+                                            Ari Soininen • {t("president_label", "President")}
+                                        </Typography>
                                         <Chip
-                                            label="DUES PAID • 2026"
+                                            label={t("web_mockup_paid", "DUES PAID • 2026")}
                                             size="small"
                                             sx={{ bgcolor: "#10B981", color: "white", fontWeight: 900, mt: 0.8, height: 22 }}
                                         />
@@ -514,11 +516,11 @@ export const LandingPage: React.FC = () => {
                                             }}
                                         />
                                         <Typography variant="caption" sx={{ fontWeight: 900, letterSpacing: 0.5 }}>
-                                            LIVE WEBRTC HALL ACTIVE
+                                            {t("web_mockup_live", "LIVE WEBRTC HALL ACTIVE")}
                                         </Typography>
                                     </Box>
                                     <Typography variant="caption" sx={{ fontWeight: 800, color: "#F2A900" }}>
-                                        1-Click Join →
+                                        {t("web_mockup_join", "1-Click Join")} →
                                     </Typography>
                                 </Box>
                             </Paper>
@@ -535,12 +537,12 @@ export const LandingPage: React.FC = () => {
                     </Typography>
                     <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: { xs: 2, sm: 4 }, alignItems: "center" }}>
                         {[
-                            "🦁 Lions Clubs International",
-                            "⚙️ Rotary International",
-                            "🌟 Leo Clubs",
-                            "🌍 UNICEF Committees",
-                            "🏛️ JCI Chapters",
-                            "🇫🇮 European Societies (ry)",
+                            `🦁 ${t("web_org_lions", "Lions Clubs International")}`,
+                            `⚙️ ${t("web_org_rotary", "Rotary International")}`,
+                            `🌟 ${t("web_org_leo", "Leo Clubs")}`,
+                            `🌍 ${t("web_org_unicef", "UNICEF Committees")}`,
+                            `🏛️ ${t("web_org_jci", "JCI Chapters")}`,
+                            `🇫🇮 ${t("web_org_ry", "European Societies (ry)")}`,
                         ].map((org, idx) => (
                             <Typography key={idx} variant="subtitle2" sx={{ fontWeight: 800, color: "text.primary", opacity: 0.85 }}>
                                 {org}
@@ -616,7 +618,7 @@ export const LandingPage: React.FC = () => {
                             {t("web_pricing_heading", "Simple, Predictable Plans for Every Club Size")}
                         </Typography>
                         <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-                            {t("web_pricing_sub", `Zero hidden transaction commissions on SEPA bank transfers. ${pricing.default_trial_days}-day risk-free pilot included.`)}
+                            {t("web_pricing_sub_dynamic", { days: pricing.default_trial_days, defaultValue: `Zero hidden transaction commissions on SEPA bank transfers. ${pricing.default_trial_days}-day risk-free pilot included.` })}
                         </Typography>
 
                         {/* Monthly / Yearly Toggle */}
@@ -633,7 +635,7 @@ export const LandingPage: React.FC = () => {
                     </Box>
 
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 3, alignItems: "stretch" }}>
-                        {/* Tier 1: Flex Per-Person (Synced with Admin Settings) */}
+                        {/* Tier 1: Flex Per-Person */}
                         <Card elevation={2} sx={{ borderRadius: 4, display: "flex", flexDirection: "column", justifyContent: "space-between", p: 3 }}>
                             <Box>
                                 <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
@@ -651,10 +653,10 @@ export const LandingPage: React.FC = () => {
                                 <Divider sx={{ mb: 2 }} />
                                 <Stack spacing={1.2}>
                                     {[
-                                        "Digital Membership Cards & QR",
-                                        "General & Board Chat Channels",
-                                        "Events, Calendar & Duty Shifts",
-                                        "Cryptographic Secret Voting",
+                                        t("web_b_flex_1", "Digital Membership Cards & QR"),
+                                        t("web_b_flex_2", "General & Board Chat Channels"),
+                                        t("web_b_flex_3", "Events, Calendar & Duty Shifts"),
+                                        t("web_b_flex_4", "Cryptographic Secret Voting"),
                                     ].map((item, i) => (
                                         <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                                             <CheckCircleIcon color="success" fontSize="small" />
@@ -667,14 +669,14 @@ export const LandingPage: React.FC = () => {
                                 fullWidth
                                 variant="outlined"
                                 size="large"
-                                onClick={() => handleOpenPilot("Flex Per-Member Plan")}
+                                onClick={() => handleOpenPilot(t("plan_flex_name", "Flex Per-Member Plan"))}
                                 sx={{ mt: 4, fontWeight: 900, borderRadius: 3 }}
                             >
-                                {t("web_start_pilot_btn", `Start ${pricing.default_trial_days}-Day Pilot`)}
+                                {t("web_start_pilot_dynamic", { days: pricing.default_trial_days, defaultValue: `Start ${pricing.default_trial_days}-Day Pilot` })}
                             </Button>
                         </Card>
 
-                        {/* Tier 2: Club Executive (Synced with Admin Settings) */}
+                        {/* Tier 2: Club Executive */}
                         <Card
                             elevation={8}
                             sx={{
@@ -715,12 +717,12 @@ export const LandingPage: React.FC = () => {
                                 <Divider sx={{ mb: 2 }} />
                                 <Stack spacing={1.2}>
                                     {[
-                                        "Everything in Flex Plan",
-                                        "Built-In WebRTC Video Meetings",
-                                        "Word MOM Editor & A4 Letterheads",
-                                        "Excel Studio & Auditor .xlsx Export",
-                                        "Custom Club Crest & Brand Colors",
-                                        "SEPA Viitenumero Invoice Engine",
+                                        t("web_b_exec_1", "Everything in Flex Plan"),
+                                        t("web_b_exec_2", "Built-In WebRTC Video Meetings"),
+                                        t("web_b_exec_3", "Word MOM Editor & A4 Letterheads"),
+                                        t("web_b_exec_4", "Excel Studio & Auditor .xlsx Export"),
+                                        t("web_b_exec_5", "Custom Club Crest & Brand Colors"),
+                                        t("web_b_exec_6", "SEPA Viitenumero Invoice Engine"),
                                     ].map((item, i) => (
                                         <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                                             <CheckCircleIcon color="success" fontSize="small" />
@@ -733,14 +735,14 @@ export const LandingPage: React.FC = () => {
                                 fullWidth
                                 variant="contained"
                                 size="large"
-                                onClick={() => handleOpenPilot("Club Executive Plan")}
+                                onClick={() => handleOpenPilot(t("plan_exec_name", "Club Executive Plan"))}
                                 sx={{ mt: 4, fontWeight: 900, borderRadius: 3, bgcolor: "#002F6C", "&:hover": { bgcolor: "#001f4d" } }}
                             >
-                                {t("web_start_pilot_btn", `Start ${pricing.default_trial_days}-Day Pilot`)}
+                                {t("web_start_pilot_dynamic", { days: pricing.default_trial_days, defaultValue: `Start ${pricing.default_trial_days}-Day Pilot` })}
                             </Button>
                         </Card>
 
-                        {/* Tier 3: District / Federation Wholesale (Synced with Admin Settings) */}
+                        {/* Tier 3: District / Federation Wholesale */}
                         <Card elevation={2} sx={{ borderRadius: 4, display: "flex", flexDirection: "column", justifyContent: "space-between", p: 3 }}>
                             <Box>
                                 <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
@@ -758,11 +760,11 @@ export const LandingPage: React.FC = () => {
                                 <Divider sx={{ mb: 2 }} />
                                 <Stack spacing={1.2}>
                                     {[
-                                        "Full Club Executive Suite for All Clubs",
-                                        "District Governor Command Center",
-                                        "1-Click Circular Broadcasts (Piirikirjeet)",
-                                        "District Convention Calendar Sync",
-                                        "Dedicated Onboarding & Migration",
+                                        t("web_b_dist_1", "Full Club Executive Suite for All Clubs"),
+                                        t("web_b_dist_2", "District Governor Command Center"),
+                                        t("web_b_dist_3", "1-Click Circular Broadcasts (Piirikirjeet)"),
+                                        t("web_b_dist_4", "District Convention Calendar Sync"),
+                                        t("web_b_dist_5", "Dedicated Onboarding & Migration"),
                                     ].map((item, i) => (
                                         <Box key={i} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                                             <CheckCircleIcon color="success" fontSize="small" />
@@ -775,7 +777,7 @@ export const LandingPage: React.FC = () => {
                                 fullWidth
                                 variant="outlined"
                                 size="large"
-                                onClick={() => handleOpenPilot("District Wholesale License")}
+                                onClick={() => handleOpenPilot(t("plan_district_name", "District Wholesale License"))}
                                 sx={{ mt: 4, fontWeight: 900, borderRadius: 3 }}
                             >
                                 {t("web_contact_sales", "Request District Demo")}
@@ -802,8 +804,8 @@ export const LandingPage: React.FC = () => {
                         </Box>
 
                         <Stack direction="row" spacing={1.5} sx={{ flexWrap: "wrap", gap: 1 }}>
-                            <Chip icon={<PublicIcon sx={{ color: "#F2A900 !important" }} />} label="4 Languages (EN/FI/SV/DE)" sx={{ bgcolor: "rgba(255,255,255,0.1)", color: "white", fontWeight: 700 }} />
-                            <Chip icon={<SecurityIcon sx={{ color: "#10B981 !important" }} />} label="100% EU GDPR Compliant" sx={{ bgcolor: "rgba(255,255,255,0.1)", color: "white", fontWeight: 700 }} />
+                            <Chip icon={<PublicIcon sx={{ color: "#F2A900 !important" }} />} label={t("web_badge_langs", "4 Languages (EN/FI/SV/DE)")} sx={{ bgcolor: "rgba(255,255,255,0.1)", color: "white", fontWeight: 700 }} />
+                            <Chip icon={<SecurityIcon sx={{ color: "#10B981 !important" }} />} label={t("gdpr_compliant_badge", "EU GDPR Compliant")} sx={{ bgcolor: "rgba(255,255,255,0.1)", color: "white", fontWeight: 700 }} />
                         </Stack>
                     </Box>
 
@@ -811,7 +813,7 @@ export const LandingPage: React.FC = () => {
 
                     <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
                         <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)" }}>
-                            © 2026 ChatUp SaaS (chatup.fi) • All rights reserved.
+                            {t("all_rights_reserved", "All rights reserved © 2026 ChatUp SaaS (chatup.fi)")}
                         </Typography>
                         <Stack direction="row" spacing={3}>
                             <Typography
@@ -849,7 +851,7 @@ export const LandingPage: React.FC = () => {
                 sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 4 } }}
             >
                 <DialogTitle sx={{ fontWeight: 900, color: "primary.main", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span>🚀 {t("web_pilot_modal_title", `Request ${pricing.default_trial_days}-Day Free Pilot`)}</span>
+                    <span>🚀 {t("web_pilot_modal_dynamic", { days: pricing.default_trial_days, defaultValue: `Request ${pricing.default_trial_days}-Day Free Pilot` })}</span>
                     <IconButton size="small" onClick={() => setOpenPilotModal(false)}>
                         <CloseIcon fontSize="small" />
                     </IconButton>
@@ -870,7 +872,7 @@ export const LandingPage: React.FC = () => {
                             </Alert>
                         ) : (
                             <Stack spacing={1.5}>
-                                <Chip label={`Selected: ${selectedPlanName}`} color="primary" size="small" sx={{ fontWeight: 800, alignSelf: "flex-start" }} />
+                                <Chip label={`${t("web_selected_prefix", "Selected")}: ${selectedPlanName}`} color="primary" size="small" sx={{ fontWeight: 800, alignSelf: "flex-start" }} />
                                 <TextField
                                     fullWidth
                                     required
