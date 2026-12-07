@@ -527,7 +527,7 @@ export const LandingPage: React.FC = () => {
                                             {t("web_mockup_status", "MEMBER STATUS")}
                                         </Typography>
                                         <Typography variant="h6" sx={{ fontWeight: 900 }}>
-                                            Ari Soininen • {t("president_label", "President")}
+                                            Mika Virtanen • {t("president_label", "President")}
                                         </Typography>
                                         <Chip
                                             label={t("web_mockup_paid", "DUES PAID • 2026")}
