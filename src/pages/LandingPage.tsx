@@ -1,8 +1,6 @@
 // chatup/frontend/src/pages/LandingPage.tsx
 import React, { useState, useEffect } from "react";
 import {
-    AppBar,
-    Toolbar,
     Container,
     Box,
     Typography,
@@ -24,6 +22,10 @@ import {
     Switch,
     Paper,
     Alert,
+    BottomNavigation,
+    BottomNavigationAction,
+    useMediaQuery,
+    useTheme,
 } from "@mui/material";
 import { ChatUpLogo, ChatUpTitle, ChatUpVersionBadge, AnimatedHeroLogo } from "../components/ChatUpLogo";
 import { Login } from "./Login";
@@ -45,6 +47,10 @@ import PublicIcon from "@mui/icons-material/Public";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import VerifiedIcon from "@mui/icons-material/Verified";
 import CloseIcon from "@mui/icons-material/Close";
+import HomeRoundedIcon from "@mui/icons-material/HomeRounded";
+import StarRoundedIcon from "@mui/icons-material/StarRounded";
+import LocalOfferRoundedIcon from "@mui/icons-material/LocalOfferRounded";
+import VerifiedUserRoundedIcon from "@mui/icons-material/VerifiedUserRounded";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../theme/ThemeContext";
 import apiClient from "../api/client";
@@ -65,6 +71,8 @@ interface PublicPricing {
 export const LandingPage: React.FC = () => {
     const { t, i18n } = useTranslation();
     const { mode, toggleColorMode } = useAppTheme();
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
     const [pageView, setPageView] = useState<"landing" | "login" | "privacy" | "terms">(() =>
         window.location.pathname === "/login" ? "login" : "landing"
@@ -74,6 +82,7 @@ export const LandingPage: React.FC = () => {
     const [openPilotModal, setOpenPilotModal] = useState(false);
     const [selectedPlanName, setSelectedPlanName] = useState("Club Executive");
     const [pilotSubmitted, setPilotSubmitted] = useState(false);
+    const [bottomNavVal, setBottomNavVal] = useState(0);
 
     const [pricing, setPricing] = useState<PublicPricing>({
         per_member_monthly_eur: 0.86,
@@ -205,52 +214,84 @@ export const LandingPage: React.FC = () => {
             : t("web_save_badge_no_setup", "Save 17%");
 
     return (
-        <Box sx={{ minHeight: "100vh", bgcolor: "background.default", overflowX: "hidden" }}>
-            {/* ================= STICKY GLASSMORPHIC NAVIGATION BAR ================= */}
-            <AppBar
-                position="sticky"
-                elevation={0}
+        <Box
+            id="hero-top"
+            sx={{
+                minHeight: "100vh",
+                bgcolor: "background.default",
+                overflowX: "hidden",
+                pb: isMobile ? "calc(74px + env(safe-area-inset-bottom, 0px))" : 0,
+            }}
+        >
+            {/* ================= FLOATING DESKTOP CAPSULE NAVIGATION DOCK ================= */}
+            <Box
                 sx={{
-                    bgcolor: mode === "light" ? "rgba(0, 35, 82, 0.94)" : "rgba(15, 23, 42, 0.92)",
-                    backdropFilter: "blur(18px)",
-                    borderBottom: "1px solid rgba(242, 169, 0, 0.3)",
+                    position: "fixed",
+                    top: { xs: 12, sm: 20 },
+                    left: 0,
+                    right: 0,
+                    zIndex: 1200,
+                    display: "flex",
+                    justifyContent: "center",
+                    px: { xs: 1.5, sm: 2 },
+                    pointerEvents: "none",
                 }}
             >
-                <Toolbar sx={{ justifyContent: "space-between", px: { xs: 1.5, sm: 4 }, minHeight: { xs: 62, sm: 70 } }}>
+                <Paper
+                    elevation={12}
+                    sx={{
+                        pointerEvents: "auto",
+                        width: "100%",
+                        maxWidth: 1040,
+                        borderRadius: 6,
+                        px: { xs: 2, sm: 3 },
+                        py: 1.2,
+                        bgcolor: mode === "light" ? "rgba(0, 35, 82, 0.88)" : "rgba(15, 23, 42, 0.88)",
+                        backdropFilter: "blur(20px)",
+                        border: "1.5px solid rgba(242, 169, 0, 0.45)",
+                        boxShadow: "0 14px 34px rgba(0, 18, 46, 0.45)",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                    }}
+                >
+                    {/* Brand Section */}
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <ChatUpLogo size={34} />
+                        <ChatUpLogo size={32} />
                         <Typography variant="h6" sx={{ fontWeight: 900, color: "white", display: "flex", alignItems: "center" }}>
                             <ChatUpTitle color="white" />
-                            <Box sx={{ display: { xs: "none", sm: "inline-block" } }}>
+                            <Box sx={{ display: { xs: "none", md: "inline-block" } }}>
                                 <ChatUpVersionBadge version="v1.4.0" />
                             </Box>
                         </Typography>
                     </Box>
 
-                    <Stack direction="row" spacing={3} sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}>
-                        <Button color="inherit" onClick={() => scrollToSection("features")} sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                    {/* Desktop Center Links */}
+                    <Stack direction="row" spacing={1} sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}>
+                        <Button color="inherit" onClick={() => scrollToSection("features")} sx={{ color: "white", fontWeight: 700, px: 2, borderRadius: 2 }}>
                             {t("web_nav_features", "Features")}
                         </Button>
-                        <Button color="inherit" onClick={() => scrollToSection("pricing")} sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                        <Button color="inherit" onClick={() => scrollToSection("pricing")} sx={{ color: "white", fontWeight: 700, px: 2, borderRadius: 2 }}>
                             {t("web_nav_pricing", "Pricing")}
                         </Button>
-                        <Button color="inherit" onClick={() => scrollToSection("security")} sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                        <Button color="inherit" onClick={() => scrollToSection("security")} sx={{ color: "white", fontWeight: 700, px: 2, borderRadius: 2 }}>
                             {t("web_nav_security", "EU GDPR")}
                         </Button>
                     </Stack>
 
-                    <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center" }}>
+                    {/* Right Controls */}
+                    <Stack direction="row" spacing={1.2} sx={{ alignItems: "center" }}>
                         <Select
                             size="small"
                             value={activeLang}
                             onChange={(e) => handleLanguageChange(e.target.value)}
                             sx={{
-                                bgcolor: "rgba(255, 255, 255, 0.14)",
+                                bgcolor: "rgba(255, 255, 255, 0.12)",
                                 color: "white",
                                 borderRadius: 2,
                                 fontSize: "0.82rem",
                                 fontWeight: 800,
-                                "& .MuiSelect-select": { py: 0.5, px: 1 },
+                                "& .MuiSelect-select": { py: 0.4, px: 1 },
                                 "& .MuiSvgIcon-root": { color: "white" },
                             }}
                         >
@@ -261,7 +302,7 @@ export const LandingPage: React.FC = () => {
                         </Select>
 
                         <Tooltip title={mode === "dark" ? t("light_mode", "Day Mode") : t("dark_mode", "Night Mode")}>
-                            <IconButton onClick={toggleColorMode} color="inherit" size="small">
+                            <IconButton onClick={toggleColorMode} color="inherit" size="small" sx={{ color: "white" }}>
                                 {mode === "dark" ? <Brightness7Icon fontSize="small" /> : <Brightness4Icon fontSize="small" />}
                             </IconButton>
                         </Tooltip>
@@ -274,18 +315,20 @@ export const LandingPage: React.FC = () => {
                                 bgcolor: "#F2A900",
                                 color: "#002F6C",
                                 fontWeight: 900,
-                                borderRadius: 2.5,
-                                px: { xs: 1.5, sm: 2.5 },
+                                borderRadius: 3,
+                                px: { xs: 1.5, sm: 2.2 },
                                 minHeight: 38,
-                                fontSize: { xs: "0.82rem", sm: "0.9rem" },
+                                fontSize: "0.88rem",
+                                textTransform: "none",
+                                boxShadow: "0 4px 14px rgba(242, 169, 0, 0.35)",
                                 "&:hover": { bgcolor: "#d99800" },
                             }}
                         >
                             {t("sign_in_button", "Sign In")}
                         </Button>
                     </Stack>
-                </Toolbar>
-            </AppBar>
+                </Paper>
+            </Box>
 
             {/* ================= NEXT-GEN HERO SECTION ================= */}
             <Box
@@ -293,7 +336,7 @@ export const LandingPage: React.FC = () => {
                     position: "relative",
                     background: "linear-gradient(145deg, #00122e 0%, #002F6C 60%, #001a3d 100%)",
                     color: "white",
-                    pt: { xs: 6, md: 10 },
+                    pt: { xs: 12, sm: 16, md: 18 },
                     pb: { xs: 8, md: 12 },
                     overflow: "hidden",
                 }}
@@ -326,26 +369,29 @@ export const LandingPage: React.FC = () => {
                         }}
                     >
                         <Box>
-                            {/* High-Impact Eye-Catching Animated Logo Showcase */}
+                            {/* Eye-Catching Animated Logo with Floating Brand Name */}
                             <Box sx={{ mb: 3.5, display: "inline-block" }}>
                                 <AnimatedHeroLogo size={105} showTitle={true} />
                             </Box>
-                            <Chip
-                                icon={<SecurityIcon sx={{ color: "#10B981 !important", fontSize: 18 }} />}
-                                label={t("web_hero_badge", "EU AWS Frankfurt • 100% GDPR Compliant • Global Civic-OS")}
-                                sx={{
-                                    bgcolor: "rgba(255, 255, 255, 0.1)",
-                                    color: "white",
-                                    fontWeight: 800,
-                                    mb: 2.5,
-                                    border: "1px solid rgba(255, 255, 255, 0.2)",
-                                    backdropFilter: "blur(8px)",
-                                    maxWidth: "100%",
-                                    height: "auto",
-                                    py: 0.5,
-                                    "& .MuiChip-label": { whiteSpace: "normal" },
-                                }}
-                            />
+
+                            <Box sx={{ display: "block" }}>
+                                <Chip
+                                    icon={<SecurityIcon sx={{ color: "#10B981 !important", fontSize: 18 }} />}
+                                    label={t("web_hero_badge", "EU AWS Frankfurt • 100% GDPR Compliant • Global Civic-OS")}
+                                    sx={{
+                                        bgcolor: "rgba(255, 255, 255, 0.1)",
+                                        color: "white",
+                                        fontWeight: 800,
+                                        mb: 2.5,
+                                        border: "1px solid rgba(255, 255, 255, 0.2)",
+                                        backdropFilter: "blur(8px)",
+                                        maxWidth: "100%",
+                                        height: "auto",
+                                        py: 0.5,
+                                        "& .MuiChip-label": { whiteSpace: "normal" },
+                                    }}
+                                />
+                            </Box>
 
                             <Typography
                                 variant="h2"
@@ -435,6 +481,7 @@ export const LandingPage: React.FC = () => {
                             </Stack>
                         </Box>
 
+                        {/* Hero Right Mockup */}
                         <Box
                             sx={{
                                 position: "relative",
@@ -480,7 +527,7 @@ export const LandingPage: React.FC = () => {
                                             {t("web_mockup_status", "MEMBER STATUS")}
                                         </Typography>
                                         <Typography variant="h6" sx={{ fontWeight: 900 }}>
-                                            Mikka Virtanen • {t("president_label", "President")}
+                                            Ari Soininen • {t("president_label", "President")}
                                         </Typography>
                                         <Chip
                                             label={t("web_mockup_paid", "DUES PAID • 2026")}
@@ -533,7 +580,7 @@ export const LandingPage: React.FC = () => {
                 </Container>
             </Box>
 
-            {/* ================= GLOBAL ORGANIZATIONS TRUST STRIP ================= */}
+            {/* ================= GLOBAL TRUST STRIP ================= */}
             <Box sx={{ py: 3.5, bgcolor: mode === "light" ? "#F1F5F9" : "#111827", borderBottom: "1px solid", borderColor: "divider" }}>
                 <Container maxWidth="lg">
                     <Typography variant="caption" sx={{ display: "block", textAlign: "center", fontWeight: 800, color: "text.secondary", letterSpacing: 1.5, mb: 2 }}>
@@ -613,7 +660,7 @@ export const LandingPage: React.FC = () => {
                 </Box>
             </Container>
 
-            {/* ================= LIVE SYNCED COMMERCIAL PRICING MATRIX ================= */}
+            {/* ================= LIVE SYNCED PRICING MATRIX ================= */}
             <Box id="pricing" sx={{ py: { xs: 7, md: 10 }, bgcolor: mode === "light" ? "#F8FAFC" : "#0F172A" }}>
                 <Container maxWidth="lg">
                     <Box sx={{ textAlign: "center", maxWidth: 680, mx: "auto", mb: 5 }}>
@@ -746,7 +793,7 @@ export const LandingPage: React.FC = () => {
                             </Button>
                         </Card>
 
-                        {/* Tier 3: District / Federation Wholesale */}
+                        {/* Tier 3: District Wholesale */}
                         <Card elevation={2} sx={{ borderRadius: 4, display: "flex", flexDirection: "column", justifyContent: "space-between", p: 3 }}>
                             <Box>
                                 <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
@@ -846,7 +893,72 @@ export const LandingPage: React.FC = () => {
                 </Container>
             </Box>
 
-            {/* ================= FREE PILOT REQUEST MODAL ================= */}
+            {/* ================= MOBILE FLOATING BOTTOM DOCK ================= */}
+            {isMobile && (
+                <Paper
+                    elevation={16}
+                    sx={{
+                        position: "fixed",
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        zIndex: 1300,
+                        borderTop: "1.5px solid rgba(242, 169, 0, 0.4)",
+                        pb: "max(8px, env(safe-area-inset-bottom, 0px))",
+                        pt: 0.5,
+                        bgcolor: mode === "light" ? "rgba(0, 35, 82, 0.94)" : "rgba(15, 23, 42, 0.94)",
+                        backdropFilter: "blur(20px)",
+                        boxShadow: "0 -8px 26px rgba(0, 0, 0, 0.35)",
+                    }}
+                >
+                    <BottomNavigation
+                        showLabels
+                        value={bottomNavVal}
+                        onChange={(_, val) => {
+                            setBottomNavVal(val);
+                            if (val === 0) scrollToSection("hero-top");
+                            if (val === 1) scrollToSection("features");
+                            if (val === 2) scrollToSection("pricing");
+                            if (val === 3) scrollToSection("security");
+                            if (val === 4) setPageView("login");
+                        }}
+                        sx={{
+                            height: 60,
+                            bgcolor: "transparent",
+                            "& .MuiBottomNavigationAction-root": {
+                                minWidth: "auto",
+                                px: 0.6,
+                                py: 0.5,
+                                color: "rgba(255, 255, 255, 0.7)",
+                                "& .MuiSvgIcon-root": { fontSize: 24 },
+                                "& .MuiBottomNavigationAction-label": {
+                                    fontSize: "0.68rem",
+                                    fontWeight: 700,
+                                    mt: 0.3,
+                                    color: "rgba(255, 255, 255, 0.8)",
+                                },
+                                "&.Mui-selected": {
+                                    color: "#F2A900",
+                                    "& .MuiSvgIcon-root": { color: "#F2A900", transform: "scale(1.15)" },
+                                    "& .MuiBottomNavigationAction-label": { color: "#F2A900", fontWeight: 900 },
+                                },
+                            },
+                        }}
+                    >
+                        <BottomNavigationAction label={t("nav_home", "Home")} icon={<HomeRoundedIcon />} />
+                        <BottomNavigationAction label={t("web_nav_features", "Features")} icon={<StarRoundedIcon />} />
+                        <BottomNavigationAction label={t("web_nav_pricing", "Pricing")} icon={<LocalOfferRoundedIcon />} />
+                        <BottomNavigationAction label={t("web_nav_security", "GDPR")} icon={<VerifiedUserRoundedIcon />} />
+                        <BottomNavigationAction
+                            label={t("sign_in_button", "Sign In")}
+                            icon={<LoginIcon />}
+                            sx={{ "& .MuiBottomNavigationAction-label": { color: "#F2A900 !important", fontWeight: 900 } }}
+                        />
+                    </BottomNavigation>
+                </Paper>
+            )}
+
+            {/* ================= 60-DAY FREE PILOT REQUEST MODAL ================= */}
             <Dialog
                 open={openPilotModal}
                 onClose={() => setOpenPilotModal(false)}
