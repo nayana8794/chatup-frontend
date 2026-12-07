@@ -1,5 +1,5 @@
 // chatup/frontend/src/pages/LandingPage.tsx
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
     AppBar,
     Toolbar,
@@ -47,6 +47,20 @@ import VerifiedIcon from "@mui/icons-material/Verified";
 import CloseIcon from "@mui/icons-material/Close";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "../theme/ThemeContext";
+import apiClient from "../api/client";
+
+interface PublicPricing {
+    per_member_monthly_eur: number;
+    per_member_yearly_eur: number;
+    club_executive_monthly_eur: number;
+    club_executive_yearly_eur: number;
+    association_pro_monthly_eur: number;
+    association_pro_yearly_eur: number;
+    district_bundle_yearly_eur: number;
+    one_time_setup_fee_eur: number;
+    waive_setup_fee_on_yearly: boolean;
+    default_trial_days: number;
+}
 
 export const LandingPage: React.FC = () => {
     const { t, i18n } = useTranslation();
@@ -60,6 +74,29 @@ export const LandingPage: React.FC = () => {
     const [openPilotModal, setOpenPilotModal] = useState(false);
     const [selectedPlanName, setSelectedPlanName] = useState("Club Executive");
     const [pilotSubmitted, setPilotSubmitted] = useState(false);
+
+    // Live Pricing State synchronized with Super Admin Console Settings
+    const [pricing, setPricing] = useState<PublicPricing>({
+        per_member_monthly_eur: 0.86,
+        per_member_yearly_eur: 8.60,
+        club_executive_monthly_eur: 49.0,
+        club_executive_yearly_eur: 490.0,
+        association_pro_monthly_eur: 79.0,
+        association_pro_yearly_eur: 790.0,
+        district_bundle_yearly_eur: 320.0,
+        one_time_setup_fee_eur: 0.0,
+        waive_setup_fee_on_yearly: true,
+        default_trial_days: 60,
+    });
+
+    useEffect(() => {
+        apiClient
+            .get<PublicPricing>("/admin/public-pricing")
+            .then((res) => {
+                if (res.data) setPricing(res.data);
+            })
+            .catch(() => { });
+    }, []);
 
     // Pilot Form State
     const [orgName, setOrgName] = useState("");
@@ -162,6 +199,13 @@ export const LandingPage: React.FC = () => {
         },
     ];
 
+    const setupFeeLabel =
+        pricing.one_time_setup_fee_eur > 0
+            ? pricing.waive_setup_fee_on_yearly && yearlyBilling
+                ? t("web_save_badge", "Save 17% + €0 Setup")
+                : `+ €${pricing.one_time_setup_fee_eur.toFixed(0)} Setup`
+            : t("web_save_badge_no_setup", "Save 17%");
+
     return (
         <Box sx={{ minHeight: "100vh", bgcolor: "background.default", overflowX: "hidden" }}>
             {/* ================= STICKY GLASSMORPHIC NAVIGATION BAR ================= */}
@@ -185,7 +229,6 @@ export const LandingPage: React.FC = () => {
                         </Typography>
                     </Box>
 
-                    {/* Desktop Navigation Links */}
                     <Stack direction="row" spacing={3} sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}>
                         <Button color="inherit" onClick={() => scrollToSection("features")} sx={{ fontWeight: 700, fontSize: "0.95rem" }}>
                             {t("web_nav_features", "Features")}
@@ -198,7 +241,6 @@ export const LandingPage: React.FC = () => {
                         </Button>
                     </Stack>
 
-                    {/* Right Controls: Language, Theme, Sign In */}
                     <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center" }}>
                         <Select
                             size="small"
@@ -258,7 +300,6 @@ export const LandingPage: React.FC = () => {
                     overflow: "hidden",
                 }}
             >
-                {/* Animated Ambient Glow Orbs */}
                 <Box
                     sx={{
                         position: "absolute",
@@ -286,7 +327,6 @@ export const LandingPage: React.FC = () => {
                             alignItems: "center",
                         }}
                     >
-                        {/* Hero Left Text */}
                         <Box>
                             <Chip
                                 icon={<SecurityIcon sx={{ color: "#10B981 !important", fontSize: 18 }} />}
@@ -355,7 +395,7 @@ export const LandingPage: React.FC = () => {
                                     variant="contained"
                                     size="large"
                                     startIcon={<RocketLaunchIcon />}
-                                    onClick={() => handleOpenPilot("Club Executive (60-Day Pilot)")}
+                                    onClick={() => handleOpenPilot(`Club Executive (${pricing.default_trial_days}-Day Pilot)`)}
                                     sx={{
                                         bgcolor: "#F2A900",
                                         color: "#002F6C",
@@ -369,7 +409,7 @@ export const LandingPage: React.FC = () => {
                                         "&:hover": { bgcolor: "#d99800", transform: "translateY(-2px)" },
                                     }}
                                 >
-                                    {t("web_cta_pilot", "Start 60-Day Free Pilot")}
+                                    {t("web_cta_pilot_dynamic", { days: pricing.default_trial_days, defaultValue: `Start ${pricing.default_trial_days}-Day Free Pilot` })}
                                 </Button>
 
                                 <Button
@@ -393,7 +433,6 @@ export const LandingPage: React.FC = () => {
                             </Stack>
                         </Box>
 
-                        {/* Hero Right Interactive Floating Cards Mockup */}
                         <Box
                             sx={{
                                 position: "relative",
@@ -404,7 +443,6 @@ export const LandingPage: React.FC = () => {
                                 },
                             }}
                         >
-                            {/* Mockup Wallet Card */}
                             <Paper
                                 elevation={16}
                                 sx={{
@@ -449,7 +487,6 @@ export const LandingPage: React.FC = () => {
                                     </Box>
                                 </Box>
 
-                                {/* Mini Live Radar Strip Inside Mockup */}
                                 <Box
                                     sx={{
                                         p: 1.5,
@@ -570,7 +607,7 @@ export const LandingPage: React.FC = () => {
                 </Box>
             </Container>
 
-            {/* ================= COMMERCIAL PRICING MATRIX ================= */}
+            {/* ================= LIVE SYNCED COMMERCIAL PRICING MATRIX ================= */}
             <Box id="pricing" sx={{ py: { xs: 7, md: 10 }, bgcolor: mode === "light" ? "#F8FAFC" : "#0F172A" }}>
                 <Container maxWidth="lg">
                     <Box sx={{ textAlign: "center", maxWidth: 680, mx: "auto", mb: 5 }}>
@@ -579,11 +616,11 @@ export const LandingPage: React.FC = () => {
                             {t("web_pricing_heading", "Simple, Predictable Plans for Every Club Size")}
                         </Typography>
                         <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
-                            {t("web_pricing_sub", "Zero hidden transaction commissions on SEPA bank transfers. 60-day risk-free pilot included.")}
+                            {t("web_pricing_sub", `Zero hidden transaction commissions on SEPA bank transfers. ${pricing.default_trial_days}-day risk-free pilot included.`)}
                         </Typography>
 
                         {/* Monthly / Yearly Toggle */}
-                        <Box sx={{ display: "inline-flex", alignItems: "center", gap: 1.5, bgcolor: "background.paper", px: 2.5, py: 0.8, borderRadius: 4, border: "1px solid", borderColor: "divider" }}>
+                        <Box sx={{ display: "inline-flex", alignItems: "center", gap: 1.5, bgcolor: "background.paper", px: 2.5, py: 0.8, borderRadius: 4, border: "1px solid", borderColor: "divider", flexWrap: "wrap", justifyContent: "center" }}>
                             <Typography variant="body2" sx={{ fontWeight: !yearlyBilling ? 900 : 600 }}>
                                 {t("web_monthly", "Monthly")}
                             </Typography>
@@ -591,12 +628,12 @@ export const LandingPage: React.FC = () => {
                             <Typography variant="body2" sx={{ fontWeight: yearlyBilling ? 900 : 600 }}>
                                 {t("web_yearly", "Yearly")}
                             </Typography>
-                            <Chip label={t("web_save_badge", "Save 17% + €0 Setup")} size="small" color="success" sx={{ fontWeight: 900 }} />
+                            <Chip label={setupFeeLabel} size="small" color="success" sx={{ fontWeight: 900 }} />
                         </Box>
                     </Box>
 
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 3, alignItems: "stretch" }}>
-                        {/* Tier 1: Flex Per-Person */}
+                        {/* Tier 1: Flex Per-Person (Synced with Admin Settings) */}
                         <Card elevation={2} sx={{ borderRadius: 4, display: "flex", flexDirection: "column", justifyContent: "space-between", p: 3 }}>
                             <Box>
                                 <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
@@ -606,7 +643,7 @@ export const LandingPage: React.FC = () => {
                                     {t("web_plan_flex_desc", "Ideal for small local societies & micro-chapters (5–20 members)")}
                                 </Typography>
                                 <Typography variant="h3" sx={{ fontWeight: 900, my: 2.5, color: "text.primary" }}>
-                                    €{yearlyBilling ? "8.60" : "0.86"}
+                                    €{yearlyBilling ? pricing.per_member_yearly_eur.toFixed(2) : pricing.per_member_monthly_eur.toFixed(2)}
                                     <Typography component="span" variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
                                         {" "}/ {t("web_per_member", "member")} / {yearlyBilling ? t("per_year", "Year") : t("per_month", "Month")}
                                     </Typography>
@@ -633,11 +670,11 @@ export const LandingPage: React.FC = () => {
                                 onClick={() => handleOpenPilot("Flex Per-Member Plan")}
                                 sx={{ mt: 4, fontWeight: 900, borderRadius: 3 }}
                             >
-                                {t("web_start_pilot_btn", "Start 60-Day Pilot")}
+                                {t("web_start_pilot_btn", `Start ${pricing.default_trial_days}-Day Pilot`)}
                             </Button>
                         </Card>
 
-                        {/* Tier 2: Club Executive (Most Popular) */}
+                        {/* Tier 2: Club Executive (Synced with Admin Settings) */}
                         <Card
                             elevation={8}
                             sx={{
@@ -670,7 +707,7 @@ export const LandingPage: React.FC = () => {
                                     {t("web_plan_exec_desc", "Built for Lions, Rotary & JCI chapters (up to 75 members)")}
                                 </Typography>
                                 <Typography variant="h3" sx={{ fontWeight: 900, my: 2.5, color: "primary.main" }}>
-                                    €{yearlyBilling ? "490" : "49"}
+                                    €{yearlyBilling ? pricing.club_executive_yearly_eur.toFixed(0) : pricing.club_executive_monthly_eur.toFixed(0)}
                                     <Typography component="span" variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
                                         {" "}/ {t("web_per_club", "club")} / {yearlyBilling ? t("per_year", "Year") : t("per_month", "Month")}
                                     </Typography>
@@ -699,11 +736,11 @@ export const LandingPage: React.FC = () => {
                                 onClick={() => handleOpenPilot("Club Executive Plan")}
                                 sx={{ mt: 4, fontWeight: 900, borderRadius: 3, bgcolor: "#002F6C", "&:hover": { bgcolor: "#001f4d" } }}
                             >
-                                {t("web_start_pilot_btn", "Start 60-Day Pilot")}
+                                {t("web_start_pilot_btn", `Start ${pricing.default_trial_days}-Day Pilot`)}
                             </Button>
                         </Card>
 
-                        {/* Tier 3: District / Federation Wholesale */}
+                        {/* Tier 3: District / Federation Wholesale (Synced with Admin Settings) */}
                         <Card elevation={2} sx={{ borderRadius: 4, display: "flex", flexDirection: "column", justifyContent: "space-between", p: 3 }}>
                             <Box>
                                 <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
@@ -713,7 +750,7 @@ export const LandingPage: React.FC = () => {
                                     {t("web_plan_dist_desc", "For Regional Districts & National Federations (10+ clubs)")}
                                 </Typography>
                                 <Typography variant="h3" sx={{ fontWeight: 900, my: 2.5, color: "text.primary" }}>
-                                    €320
+                                    €{pricing.district_bundle_yearly_eur.toFixed(0)}
                                     <Typography component="span" variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
                                         {" "}/ {t("web_per_club", "club")} / {t("per_year", "Year")}
                                     </Typography>
@@ -803,7 +840,7 @@ export const LandingPage: React.FC = () => {
                 </Container>
             </Box>
 
-            {/* ================= 60-DAY FREE PILOT REQUEST MODAL ================= */}
+            {/* ================= FREE PILOT REQUEST MODAL ================= */}
             <Dialog
                 open={openPilotModal}
                 onClose={() => setOpenPilotModal(false)}
@@ -812,7 +849,7 @@ export const LandingPage: React.FC = () => {
                 sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 4 } }}
             >
                 <DialogTitle sx={{ fontWeight: 900, color: "primary.main", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span>🚀 {t("web_pilot_modal_title", "Request 60-Day Free Pilot")}</span>
+                    <span>🚀 {t("web_pilot_modal_title", `Request ${pricing.default_trial_days}-Day Free Pilot`)}</span>
                     <IconButton size="small" onClick={() => setOpenPilotModal(false)}>
                         <CloseIcon fontSize="small" />
                     </IconButton>

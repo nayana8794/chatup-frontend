@@ -5,6 +5,7 @@ import { AppThemeProvider } from "./theme/ThemeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { RealtimeProvider } from "./context/RealtimeContext";
 import { LandingPage } from "./pages/LandingPage";
+import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 import { DistrictGovernorDashboard } from "./pages/DistrictGovernorDashboard";
 import { VerifyMember } from "./pages/VerifyMember";
@@ -21,6 +22,13 @@ const AppContent: React.FC = () => {
   const [activeCallRoomId, setActiveCallRoomId] = useState<string | null>(null);
   const [activeCallType, setActiveCallType] = useState<"video" | "audio">("video");
 
+  // Detect if app is running as an installed PWA on iOS, Android, or Desktop
+  const isInstalledPWA =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: fullscreen)").matches ||
+    (window.navigator as any).standalone === true ||
+    new URLSearchParams(window.location.search).get("source") === "pwa";
+
   useEffect(() => {
     const savedLang = localStorage.getItem("chatup_lang");
     if (savedLang) {
@@ -34,7 +42,6 @@ const AppContent: React.FC = () => {
     }
   }, [user]);
 
-  // Handle URL Auto-Join safely: Verify call is still active before mounting Calling view
   useEffect(() => {
     if (!user) return;
     const params = new URLSearchParams(window.location.search);
@@ -62,9 +69,9 @@ const AppContent: React.FC = () => {
     return <VerifyMember />;
   }
 
-  // 2. Unauthenticated Users see the Commercial Marketing Landing Page (with Login Portal switch)
+  // 2. Unauthenticated Users: Installed PWA goes straight to Login; Web visitors see Commercial LandingPage
   if (!user) {
-    return <LandingPage />;
+    return isInstalledPWA ? <Login /> : <LandingPage />;
   }
 
   // 3. Active Call Signaling View

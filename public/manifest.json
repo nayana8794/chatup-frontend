@@ -16,7 +16,7 @@
             "purpose": "any maskable"
         }
     ],
-    "start_url": "/",
+    "start_url": "/?source=pwa",
     "background_color": "#121212",
     "theme_color": "#002F6C",
     "display": "standalone",
