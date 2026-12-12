@@ -246,7 +246,8 @@ export const Dashboard: React.FC = () => {
             lastEvent?.type === "DOCUMENT_DELETED" ||
             lastEvent?.type === "FINANCIAL_SHEET_SUBMITTED" ||
             lastEvent?.type === "FINANCIAL_SHEET_APPROVED" ||
-            lastEvent?.type === "FINANCIAL_SHEET_VOIDED"
+            lastEvent?.type === "FINANCIAL_SHEET_VOIDED" ||
+            lastEvent?.type === "CALENDAR_UPDATED"
         ) {
             if (
                 lastEvent?.type === "EVENT_CREATED" ||
@@ -335,7 +336,16 @@ export const Dashboard: React.FC = () => {
     }
 
     if (currentView === "events") {
-        return renderSubPageWrapper(<Events onBack={() => setCurrentView("dashboard")} />);
+        return renderSubPageWrapper(
+            <Events
+                onBack={() => setCurrentView("dashboard")}
+                onJoinVideoRoom={(roomId) => {
+                    setCallingRoomId(roomId);
+                    setCallingType("video");
+                    setCurrentView("calling");
+                }}
+            />
+        );
     }
 
     if (currentView === "proposals") {

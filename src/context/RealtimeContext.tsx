@@ -16,6 +16,7 @@ export type RealtimeEventType =
     | "EVENT_UPDATED"
     | "RSVP_UPDATED"
     | "EVENT_DELETED"
+    | "CALENDAR_UPDATED"
     | "DUES_GENERATED"
     | "DUES_PAID"
     | "DUES_APPROVAL_NEEDED"
@@ -134,6 +135,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 if (
                     data.type === "MOM_PUBLISHED" ||
                     data.type === "EVENT_CREATED" ||
+                    (data.type === "CALENDAR_UPDATED" && data.action === "CREATED") ||
                     data.type === "DUES_BATCH_APPROVED" ||
                     data.type === "DUES_APPROVAL_NEEDED" ||
                     data.type === "POLL_CREATED" ||

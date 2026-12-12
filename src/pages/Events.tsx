@@ -1,5 +1,5 @@
 // chatup/frontend/src/pages/Events.tsx
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
     Container,
     Box,
@@ -50,11 +50,18 @@ import DirectionsIcon from "@mui/icons-material/Directions";
 import Diversity1Icon from "@mui/icons-material/Diversity1";
 import AssignmentIndIcon from "@mui/icons-material/AssignmentInd";
 import RemoveIcon from "@mui/icons-material/Remove";
+import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
+import ViewListIcon from "@mui/icons-material/ViewList";
+import HistoryIcon from "@mui/icons-material/History";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
 import apiClient from "../api/client";
 import { playNotificationChime } from "../utils/sound";
+import { type CalendarUnifiedItem, parseUtcDate, toLocalDatetimeInput } from "../utils/calendarUtils";
+import { ClubCalendarView } from "../components/ClubCalendarView";
+import { CalendarEntryModal } from "../components/CalendarEntryModal";
+import { CalendarEventDetailDialog } from "../components/CalendarEventDetailDialog";
 
 interface DutyShiftItem {
     id: string;
@@ -97,12 +104,10 @@ interface Attendee {
     duty_shift_title?: string | null;
 }
 
-const parseEventDate = (dateStr: string) => {
-    if (!dateStr) return new Date();
-    return new Date(dateStr.endsWith("Z") ? dateStr : dateStr + "Z");
-};
-
-export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const Events: React.FC<{
+    onBack: () => void;
+    onJoinVideoRoom?: (roomId: string) => void;
+}> = ({ onBack, onJoinVideoRoom }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
@@ -117,9 +122,25 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     const [events, setEvents] = useState<EventItem[]>([]);
     const [loading, setLoading] = useState(true);
-    const [tab, setTab] = useState<"UPCOMING" | "PAST">("UPCOMING");
+    const [tab, setTab] = useState<"CALENDAR" | "UPCOMING" | "PAST">("CALENDAR");
 
-    // Create / Edit Dialog States
+    // Google Calendar Unified Feed States
+    const [calendarItems, setCalendarItems] = useState<CalendarUnifiedItem[]>([]);
+    const [calendarLoading, setCalendarLoading] = useState(true);
+    const calendarRangeRef = useRef<{ start: Date; end: Date; initialized: boolean }>({
+        start: new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1),
+        end: new Date(new Date().getFullYear(), new Date().getMonth() + 2, 0, 23, 59, 59),
+        initialized: false,
+    });
+
+    // Calendar Modals (Planned Meetings & Detail Popover)
+    const [calendarModalOpen, setCalendarModalOpen] = useState(false);
+    const [editingCalendarItem, setEditingCalendarItem] = useState<CalendarUnifiedItem | null>(null);
+    const [quickCreateStartDate, setQuickCreateStartDate] = useState<Date | null>(null);
+    const [quickCreateAllDay, setQuickCreateAllDay] = useState(false);
+    const [selectedCalendarItem, setSelectedCalendarItem] = useState<CalendarUnifiedItem | null>(null);
+
+    // Create / Edit Club Event Dialog States
     const [openDialog, setOpenDialog] = useState(false);
     const [editingEventId, setEditingEventId] = useState<string | null>(null);
     const [title, setTitle] = useState("");
@@ -150,7 +171,7 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [attendees, setAttendees] = useState<Attendee[]>([]);
     const [selectedEventTitle, setSelectedEventTitle] = useState("");
 
-    const fetchEvents = async () => {
+    const fetchEvents = useCallback(async () => {
         try {
             setLoading(true);
             const res = await apiClient.get("/events");
@@ -160,26 +181,90 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    const fetchCalendarFeed = useCallback(async (start?: Date, end?: Date) => {
+        const s = start || calendarRangeRef.current.start;
+        const e = end || calendarRangeRef.current.end;
+        try {
+            setCalendarLoading(true);
+            const res = await apiClient.get<CalendarUnifiedItem[]>("/calendar/feed", {
+                params: {
+                    start: s.toISOString(),
+                    end: e.toISOString(),
+                    include_proposals: true,
+                    include_minutes: true,
+                },
+            });
+            setCalendarItems(res.data);
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setCalendarLoading(false);
+        }
+    }, []);
+
+    const handleRangeChange = useCallback(
+        (start: Date, end: Date) => {
+            const prev = calendarRangeRef.current;
+            if (
+                prev.initialized &&
+                prev.start.getTime() === start.getTime() &&
+                prev.end.getTime() === end.getTime()
+            ) {
+                return;
+            }
+            calendarRangeRef.current = { start, end, initialized: true };
+            fetchCalendarFeed(start, end);
+        },
+        [fetchCalendarFeed]
+    );
 
     useEffect(() => {
         fetchEvents();
-    }, []);
+        fetchCalendarFeed();
+    }, [fetchEvents, fetchCalendarFeed]);
 
-    // Real-time Event Auto-Sync & Sound Chime
+    // Real-time Event & Calendar Auto-Sync & Sound Chime
     useEffect(() => {
         if (
             lastEvent?.type === "EVENT_CREATED" ||
             lastEvent?.type === "EVENT_UPDATED" ||
             lastEvent?.type === "RSVP_UPDATED" ||
-            lastEvent?.type === "EVENT_DELETED"
+            lastEvent?.type === "EVENT_DELETED" ||
+            lastEvent?.type === "CALENDAR_UPDATED" ||
+            lastEvent?.type === "EVENT_PROPOSAL_CREATED" ||
+            lastEvent?.type === "EVENT_PROPOSAL_APPROVED" ||
+            lastEvent?.type === "EVENT_PROPOSAL_DELETED" ||
+            lastEvent?.type === "MOM_PUBLISHED" ||
+            lastEvent?.type === "MOM_SAVED" ||
+            lastEvent?.type === "MOM_DELETED"
         ) {
             if (lastEvent?.type === "EVENT_CREATED") {
                 playNotificationChime();
             }
             fetchEvents();
+            fetchCalendarFeed();
         }
-    }, [lastEvent]);
+    }, [lastEvent, fetchEvents, fetchCalendarFeed]);
+
+    const handleMoveCalendarItem = async (item: CalendarUnifiedItem, newStart: Date) => {
+        try {
+            if (item.source_type === "EVENT") {
+                await apiClient.patch(`/calendar/events/${item.source_id}/move`, {
+                    start_time: newStart.toISOString(),
+                });
+            } else if (item.source_type === "PLANNED_MEETING") {
+                await apiClient.patch(`/calendar/entries/${item.source_id}/move`, {
+                    start_time: newStart.toISOString(),
+                });
+            }
+            fetchCalendarFeed();
+            fetchEvents();
+        } catch (err: any) {
+            alert(err.response?.data?.detail || "Could not reschedule item");
+        }
+    };
 
     const handleRSVPAction = (ev: EventItem, status: "GOING" | "MAYBE" | "DECLINED") => {
         if (status === "GOING" && (ev.allows_guests || (ev.duty_shifts && ev.duty_shifts.length > 0))) {
@@ -206,6 +291,7 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             });
             setRsvpModalOpen(false);
             fetchEvents();
+            fetchCalendarFeed();
         } catch (err: any) {
             alert(err.response?.data?.detail || "Error submitting RSVP");
         }
@@ -237,13 +323,21 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         setDutyShifts((prev) => prev.filter((s) => s.id !== id));
     };
 
-    const handleOpenCreateDialog = () => {
+    const handleOpenCreateDialog = (prefillDate?: Date) => {
         setEditingEventId(null);
         setTitle("");
         setDescription("");
         setEventType("REGULAR_MEETING");
-        setStartTime("");
-        setEndTime("");
+        if (prefillDate) {
+            const d = new Date(prefillDate);
+            d.setHours(18, 0, 0, 0);
+            const endD = new Date(d.getTime() + 7200000);
+            setStartTime(toLocalDatetimeInput(d));
+            setEndTime(toLocalDatetimeInput(endD));
+        } else {
+            setStartTime("");
+            setEndTime("");
+        }
         setLocation("");
         setIsOnline(false);
         setMeetingLink("");
@@ -258,17 +352,8 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         setDescription(ev.description || "");
         setEventType(ev.event_type);
 
-        const sDate = parseEventDate(ev.start_time);
-        const localS = new Date(sDate.getTime() - sDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        setStartTime(localS);
-
-        if (ev.end_time) {
-            const eDate = parseEventDate(ev.end_time);
-            const localE = new Date(eDate.getTime() - eDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-            setEndTime(localE);
-        } else {
-            setEndTime("");
-        }
+        setStartTime(toLocalDatetimeInput(ev.start_time));
+        setEndTime(ev.end_time ? toLocalDatetimeInput(ev.end_time) : "");
 
         setLocation(ev.location);
         setIsOnline(ev.is_online);
@@ -304,6 +389,7 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
             setOpenDialog(false);
             fetchEvents();
+            fetchCalendarFeed();
         } catch (err: any) {
             alert(err.response?.data?.detail || "Error saving event");
         }
@@ -314,15 +400,16 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         try {
             await apiClient.delete(`/events/${eventId}`);
             fetchEvents();
+            fetchCalendarFeed();
         } catch (err: any) {
             alert(err.response?.data?.detail || "Error deleting event");
         }
     };
 
-    const handleOpenAttendees = async (event: EventItem) => {
+    const handleOpenAttendeesById = async (eventId: string, eventTitle: string) => {
         try {
-            setSelectedEventTitle(event.title);
-            const res = await apiClient.get(`/events/${event.id}/attendees`);
+            setSelectedEventTitle(eventTitle);
+            const res = await apiClient.get(`/events/${eventId}/attendees`);
             setAttendees(res.data);
             setAttendeesModalOpen(true);
         } catch (err) {
@@ -332,7 +419,7 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     const now = new Date();
     const displayedEvents = events.filter((ev) => {
-        const evDate = parseEventDate(ev.start_time);
+        const evDate = parseUtcDate(ev.start_time);
         return tab === "UPCOMING" ? evDate >= now : evDate < now;
     });
 
@@ -352,7 +439,7 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     };
 
     return (
-        <Container maxWidth="lg" sx={{ py: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
+        <Container maxWidth="xl" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 1.5, sm: 3 } }}>
             {/* Header Bar */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
@@ -360,7 +447,7 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 sx={{
                     justifyContent: "space-between",
                     alignItems: { xs: "stretch", sm: "center" },
-                    mb: 3,
+                    mb: 2.5,
                 }}
             >
                 <Button
@@ -371,329 +458,436 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 >
                     {t("back_to_dashboard")}
                 </Button>
+
                 <Typography variant="h5" sx={{ fontWeight: 800, textAlign: { xs: "center", sm: "left" } }}>
                     📅 {t("events_title")}
                 </Typography>
 
-                {canManage && (
+                <Stack direction="row" spacing={1} sx={{ justifyContent: { xs: "stretch", sm: "flex-end" } }}>
                     <Button
-                        variant="contained"
+                        variant="outlined"
                         color="primary"
                         startIcon={<AddIcon />}
-                        onClick={handleOpenCreateDialog}
-                        sx={{ fontWeight: "bold", minHeight: 48 }}
+                        onClick={() => {
+                            setEditingCalendarItem(null);
+                            setQuickCreateStartDate(new Date());
+                            setQuickCreateAllDay(false);
+                            setCalendarModalOpen(true);
+                        }}
+                        sx={{ fontWeight: "bold", minHeight: 48, flex: { xs: 1, sm: "initial" } }}
                     >
-                        {t("schedule_event_btn")}
+                        {t("cal_plan_meeting_btn", "Plan Meeting")}
                     </Button>
-                )}
+
+                    {canManage && (
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            startIcon={<AddIcon />}
+                            onClick={() => handleOpenCreateDialog()}
+                            sx={{ fontWeight: "bold", minHeight: 48, flex: { xs: 1, sm: "initial" } }}
+                        >
+                            {t("schedule_event_btn")}
+                        </Button>
+                    )}
+                </Stack>
             </Stack>
 
             <Tabs
                 value={tab}
                 onChange={(_, val) => setTab(val)}
+                variant="scrollable"
+                scrollButtons="auto"
                 sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}
             >
-                <Tab label={t("upcoming_events_tab")} value="UPCOMING" sx={{ fontWeight: 800, fontSize: "1rem" }} />
-                <Tab label={t("past_events_tab")} value="PAST" sx={{ fontWeight: 800, fontSize: "1rem" }} />
+                <Tab
+                    icon={<CalendarMonthIcon />}
+                    iconPosition="start"
+                    label={t("cal_tab_calendar", "Google Calendar")}
+                    value="CALENDAR"
+                    sx={{ fontWeight: 800, fontSize: "1rem", minHeight: 52 }}
+                />
+                <Tab
+                    icon={<ViewListIcon />}
+                    iconPosition="start"
+                    label={t("upcoming_events_tab")}
+                    value="UPCOMING"
+                    sx={{ fontWeight: 800, fontSize: "1rem", minHeight: 52 }}
+                />
+                <Tab
+                    icon={<HistoryIcon />}
+                    iconPosition="start"
+                    label={t("past_events_tab")}
+                    value="PAST"
+                    sx={{ fontWeight: 800, fontSize: "1rem", minHeight: 52 }}
+                />
             </Tabs>
 
-            {loading ? (
-                <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-                    <CircularProgress size={50} />
-                </Box>
-            ) : displayedEvents.length === 0 ? (
-                <Paper sx={{ p: 5, textAlign: "center", borderRadius: 3 }}>
-                    <Typography color="text.secondary" variant="h6">
-                        {t("no_events_found")}
-                    </Typography>
-                </Paper>
-            ) : (
-                <Stack spacing={3}>
-                    {displayedEvents.map((ev) => {
-                        const dateObj = parseEventDate(ev.start_time);
-                        const isPassed = dateObj < now;
-
-                        const monthStr = dateObj.toLocaleString("en-US", { month: "short" }).toUpperCase();
-                        const dayStr = dateObj.getDate();
-                        const weekdayStr = dateObj.toLocaleString("en-US", { weekday: "short" }).toUpperCase();
-                        const timeStr = dateObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-                        const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                            ev.location
-                        )}`;
-
-                        return (
-                            <Card
-                                key={ev.id}
-                                elevation={3}
-                                sx={{
-                                    borderRadius: 4,
-                                    overflow: "hidden",
-                                    borderLeft: "6px solid",
-                                    borderLeftColor: isPassed ? "grey.500" : getEventTypeColor(ev.event_type),
-                                    opacity: isPassed ? 0.85 : 1,
-                                    transition: "transform 0.2s, box-shadow 0.2s",
-                                    "&:hover": { transform: "translateY(-3px)", boxShadow: 6 },
-                                }}
-                            >
-                                <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-                                    <Box
-                                        sx={{
-                                            display: "flex",
-                                            flexDirection: { xs: "column", sm: "row" },
-                                            gap: 2.5,
-                                            alignItems: { xs: "stretch", sm: "flex-start" },
-                                        }}
-                                    >
-                                        {/* Calendar Date Badge */}
-                                        <Paper
-                                            elevation={2}
-                                            sx={{
-                                                width: { xs: "100%", sm: 90 },
-                                                height: { xs: 65, sm: 95 },
-                                                borderRadius: 3,
-                                                bgcolor: isPassed ? "grey.600" : getEventTypeColor(ev.event_type),
-                                                color: "white",
-                                                display: "flex",
-                                                flexDirection: { xs: "row", sm: "column" },
-                                                justifyContent: "center",
-                                                alignItems: "center",
-                                                gap: { xs: 1.5, sm: 0 },
-                                                p: 1,
-                                                flexShrink: 0,
-                                            }}
-                                        >
-                                            <Typography variant="caption" sx={{ fontWeight: 800, letterSpacing: 1 }}>
-                                                {weekdayStr}
-                                            </Typography>
-                                            <Typography variant="h4" sx={{ fontWeight: 900, lineHeight: 1 }}>
-                                                {dayStr}
-                                            </Typography>
-                                            <Typography variant="caption" sx={{ fontWeight: 800 }}>
-                                                {monthStr}
-                                            </Typography>
-                                        </Paper>
-
-                                        {/* Event Details */}
-                                        <Box sx={{ flex: 1 }}>
-                                            <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1 }}>
-                                                <Chip
-                                                    label={ev.event_type.replace("_", " ")}
-                                                    size="small"
-                                                    sx={{
-                                                        bgcolor: isPassed ? "grey.600" : getEventTypeColor(ev.event_type),
-                                                        color: "white",
-                                                        fontWeight: 800,
-                                                        fontSize: "0.75rem",
-                                                    }}
-                                                />
-
-                                                {ev.allows_guests && (
-                                                    <Chip
-                                                        icon={<Diversity1Icon sx={{ color: "white !important" }} />}
-                                                        label={t("family_invited_badge", "Family Invited")}
-                                                        size="small"
-                                                        sx={{ bgcolor: "#7B1FA2", color: "white", fontWeight: 800, fontSize: "0.75rem" }}
-                                                    />
-                                                )}
-
-                                                {isPassed && (
-                                                    <Chip
-                                                        icon={<LockClockIcon sx={{ color: "white !important" }} />}
-                                                        label="Event Started / Past"
-                                                        size="small"
-                                                        color="default"
-                                                        sx={{ fontWeight: 800, bgcolor: "grey.700", color: "white" }}
-                                                    />
-                                                )}
-
-                                                {ev.is_online && (
-                                                    <Chip
-                                                        icon={<VideoCameraFrontIcon sx={{ color: "white !important" }} />}
-                                                        label="Virtual Meeting"
-                                                        size="small"
-                                                        color="info"
-                                                        sx={{ fontWeight: 800, fontSize: "0.75rem" }}
-                                                    />
-                                                )}
-                                            </Box>
-
-                                            <Typography variant="h5" sx={{ fontWeight: 800, color: "text.primary", mb: 1 }}>
-                                                {ev.title}
-                                            </Typography>
-
-                                            {ev.description && (
-                                                <Typography variant="body1" color="text.secondary" sx={{ mb: 2, lineHeight: 1.6 }}>
-                                                    {ev.description}
-                                                </Typography>
-                                            )}
-
-                                            <Stack spacing={1} sx={{ mb: 2 }}>
-                                                <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: "text.secondary" }}>
-                                                    <AccessTimeIcon fontSize="small" color="primary" />
-                                                    <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                                                        {timeStr}
-                                                    </Typography>
-                                                </Box>
-
-                                                <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, color: "text.secondary" }}>
-                                                    <LocationOnIcon fontSize="small" color="error" />
-                                                    <Typography variant="body1" sx={{ fontWeight: 600 }}>
-                                                        {ev.location}
-                                                    </Typography>
-
-                                                    {/* Google Maps Driving Direction Link */}
-                                                    {!ev.is_online && ev.location && (
-                                                        <Button
-                                                            size="small"
-                                                            variant="text"
-                                                            startIcon={<DirectionsIcon />}
-                                                            href={googleMapsUrl}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            sx={{
-                                                                fontWeight: 800,
-                                                                color: "primary.main",
-                                                                textTransform: "none",
-                                                                p: 0,
-                                                                ml: 1,
-                                                            }}
-                                                        >
-                                                            {t("drive_directions", "Open Map / Directions")}
-                                                        </Button>
-                                                    )}
-                                                </Box>
-
-                                                {ev.is_online && ev.meeting_link && !isPassed && (
-                                                    <Box sx={{ mt: 1 }}>
-                                                        <Button
-                                                            variant="outlined"
-                                                            size="small"
-                                                            startIcon={<VideoCameraFrontIcon />}
-                                                            href={ev.meeting_link}
-                                                            target="_blank"
-                                                            sx={{ fontWeight: 800, borderRadius: 2 }}
-                                                        >
-                                                            Join Video Meeting
-                                                        </Button>
-                                                    </Box>
-                                                )}
-                                            </Stack>
-
-                                            {/* Duty Shifts Chips Display */}
-                                            {ev.duty_shifts && ev.duty_shifts.length > 0 && (
-                                                <Box sx={{ mb: 2, p: 1.5, bgcolor: "background.default", borderRadius: 2.5 }}>
-                                                    <Typography variant="caption" sx={{ fontWeight: 800, color: "text.secondary", display: "block", mb: 1 }}>
-                                                        ⏱️ {t("duty_shifts_title", "Volunteer Duty Shifts")}:
-                                                    </Typography>
-                                                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-                                                        {ev.duty_shifts.map((s) => {
-                                                            const isFull = s.max_volunteers ? (s.assigned_count || 0) >= s.max_volunteers : false;
-                                                            const isMine = ev.my_duty_shift_id === s.id;
-                                                            return (
-                                                                <Chip
-                                                                    key={s.id}
-                                                                    icon={<AssignmentIndIcon />}
-                                                                    label={`${s.title} (${s.start_time} - ${s.end_time}) • ${s.assigned_count || 0}${s.max_volunteers ? `/${s.max_volunteers}` : ""
-                                                                        } ${isFull ? "(Full)" : ""}`}
-                                                                    color={isMine ? "primary" : isFull ? "default" : "info"}
-                                                                    variant={isMine ? "filled" : "outlined"}
-                                                                    sx={{ fontWeight: 700 }}
-                                                                />
-                                                            );
-                                                        })}
-                                                    </Box>
-                                                </Box>
-                                            )}
-
-                                            <Divider sx={{ my: 2 }} />
-
-                                            {/* RSVP Buttons, Guests and Attendance Counter */}
-                                            <Box
-                                                sx={{
-                                                    display: "flex",
-                                                    flexDirection: { xs: "column", md: "row" },
-                                                    justifyContent: "space-between",
-                                                    alignItems: { xs: "stretch", md: "center" },
-                                                    gap: 2,
-                                                }}
-                                            >
-                                                <Box
-                                                    sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, cursor: "pointer" }}
-                                                    onClick={() => handleOpenAttendees(ev)}
-                                                >
-                                                    <PeopleAltIcon color="action" />
-                                                    <Chip label={`${ev.going_count} ${t("rsvp_going")}`} color="success" size="small" sx={{ fontWeight: 800 }} />
-                                                    {ev.total_guests_count > 0 && (
-                                                        <Chip label={`+${ev.total_guests_count} Guests`} color="secondary" size="small" sx={{ fontWeight: 800 }} />
-                                                    )}
-                                                    <Chip label={`${ev.maybe_count} ${t("rsvp_maybe")}`} color="warning" size="small" sx={{ fontWeight: 800 }} />
-                                                    <Chip label={`${ev.declined_count} ${t("rsvp_declined")}`} color="error" size="small" sx={{ fontWeight: 800 }} />
-                                                </Box>
-
-                                                {!isPassed ? (
-                                                    <Stack direction="row" spacing={1}>
-                                                        <Button
-                                                            variant={ev.my_rsvp === "GOING" ? "contained" : "outlined"}
-                                                            color="success"
-                                                            startIcon={<CheckCircleIcon />}
-                                                            onClick={() => handleRSVPAction(ev, "GOING")}
-                                                            sx={{ minHeight: 44, fontWeight: 800, flex: 1 }}
-                                                        >
-                                                            {t("rsvp_going")}
-                                                            {ev.my_rsvp === "GOING" && ev.my_guest_count > 0 && ` (+${ev.my_guest_count})`}
-                                                        </Button>
-                                                        <Button
-                                                            variant={ev.my_rsvp === "MAYBE" ? "contained" : "outlined"}
-                                                            color="warning"
-                                                            startIcon={<HelpIcon />}
-                                                            onClick={() => handleRSVPAction(ev, "MAYBE")}
-                                                            sx={{ minHeight: 44, fontWeight: 800, flex: 1 }}
-                                                        >
-                                                            {t("rsvp_maybe")}
-                                                        </Button>
-                                                        <Button
-                                                            variant={ev.my_rsvp === "DECLINED" ? "contained" : "outlined"}
-                                                            color="error"
-                                                            startIcon={<CancelIcon />}
-                                                            onClick={() => handleRSVPAction(ev, "DECLINED")}
-                                                            sx={{ minHeight: 44, fontWeight: 800, flex: 1 }}
-                                                        >
-                                                            {t("rsvp_declined")}
-                                                        </Button>
-                                                    </Stack>
-                                                ) : (
-                                                    <Chip label="RSVP Closed (Event Started)" color="default" sx={{ fontWeight: 700 }} />
-                                                )}
-                                            </Box>
-                                        </Box>
-
-                                        {/* Edit & Delete Controls */}
-                                        {canManage && (
-                                            <Stack direction="row" spacing={0.5} sx={{ alignSelf: { xs: "flex-end", sm: "flex-start" } }}>
-                                                {!isPassed && (
-                                                    <Tooltip title="Edit Event">
-                                                        <IconButton color="primary" onClick={() => handleOpenEditDialog(ev)}>
-                                                            <EditIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                )}
-                                                <Tooltip title="Delete Event">
-                                                    <IconButton color="error" onClick={() => handleDeleteEvent(ev.id)}>
-                                                        <DeleteIcon />
-                                                    </IconButton>
-                                                </Tooltip>
-                                            </Stack>
-                                        )}
-                                    </Box>
-                                </CardContent>
-                            </Card>
-                        );
-                    })}
-                </Stack>
+            {/* ================= TAB 1: GOOGLE CALENDAR UNIFIED VIEW ================= */}
+            {tab === "CALENDAR" && (
+                <ClubCalendarView
+                    items={calendarItems}
+                    loading={calendarLoading}
+                    canManageEvents={canManage}
+                    onRangeChange={handleRangeChange}
+                    onSelectItem={(item) => setSelectedCalendarItem(item)}
+                    onQuickCreateMeeting={(startDate, isAllDay) => {
+                        setEditingCalendarItem(null);
+                        setQuickCreateStartDate(startDate);
+                        setQuickCreateAllDay(Boolean(isAllDay));
+                        setCalendarModalOpen(true);
+                    }}
+                    onQuickCreateClubEvent={(startDate) => handleOpenCreateDialog(startDate)}
+                    onMoveItem={handleMoveCalendarItem}
+                />
             )}
 
-            {/* ================= MODAL: CREATE / EDIT EVENT ================= */}
+            {/* ================= TAB 2 & 3: EXISTING UPCOMING / PAST EVENTS LIST ================= */}
+            {tab !== "CALENDAR" && (
+                loading ? (
+                    <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
+                        <CircularProgress size={50} />
+                    </Box>
+                ) : displayedEvents.length === 0 ? (
+                    <Paper sx={{ p: 5, textAlign: "center", borderRadius: 3 }}>
+                        <Typography color="text.secondary" variant="h6">
+                            {t("no_events_found")}
+                        </Typography>
+                    </Paper>
+                ) : (
+                    <Stack spacing={3}>
+                        {displayedEvents.map((ev) => {
+                            const dateObj = parseUtcDate(ev.start_time);
+                            const isPassed = dateObj < now;
+
+                            const monthStr = dateObj.toLocaleString("en-US", { month: "short" }).toUpperCase();
+                            const dayStr = dateObj.getDate();
+                            const weekdayStr = dateObj.toLocaleString("en-US", { weekday: "short" }).toUpperCase();
+                            const timeStr = dateObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+                            const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                                ev.location
+                            )}`;
+
+                            return (
+                                <Card
+                                    key={ev.id}
+                                    elevation={3}
+                                    sx={{
+                                        borderRadius: 4,
+                                        overflow: "hidden",
+                                        borderLeft: "6px solid",
+                                        borderLeftColor: isPassed ? "grey.500" : getEventTypeColor(ev.event_type),
+                                        opacity: isPassed ? 0.85 : 1,
+                                        transition: "transform 0.2s, box-shadow 0.2s",
+                                        "&:hover": { transform: "translateY(-3px)", boxShadow: 6 },
+                                    }}
+                                >
+                                    <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+                                        <Box
+                                            sx={{
+                                                display: "flex",
+                                                flexDirection: { xs: "column", sm: "row" },
+                                                gap: 2.5,
+                                                alignItems: { xs: "stretch", sm: "flex-start" },
+                                            }}
+                                        >
+                                            {/* Calendar Date Badge */}
+                                            <Paper
+                                                elevation={2}
+                                                sx={{
+                                                    width: { xs: "100%", sm: 90 },
+                                                    height: { xs: 65, sm: 95 },
+                                                    borderRadius: 3,
+                                                    bgcolor: isPassed ? "grey.600" : getEventTypeColor(ev.event_type),
+                                                    color: "white",
+                                                    display: "flex",
+                                                    flexDirection: { xs: "row", sm: "column" },
+                                                    justifyContent: "center",
+                                                    alignItems: "center",
+                                                    gap: { xs: 1.5, sm: 0 },
+                                                    p: 1,
+                                                    flexShrink: 0,
+                                                }}
+                                            >
+                                                <Typography variant="caption" sx={{ fontWeight: 800, letterSpacing: 1 }}>
+                                                    {weekdayStr}
+                                                </Typography>
+                                                <Typography variant="h4" sx={{ fontWeight: 900, lineHeight: 1 }}>
+                                                    {dayStr}
+                                                </Typography>
+                                                <Typography variant="caption" sx={{ fontWeight: 800 }}>
+                                                    {monthStr}
+                                                </Typography>
+                                            </Paper>
+
+                                            {/* Event Details */}
+                                            <Box sx={{ flex: 1 }}>
+                                                <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1 }}>
+                                                    <Chip
+                                                        label={ev.event_type.replace("_", " ")}
+                                                        size="small"
+                                                        sx={{
+                                                            bgcolor: isPassed ? "grey.600" : getEventTypeColor(ev.event_type),
+                                                            color: "white",
+                                                            fontWeight: 800,
+                                                            fontSize: "0.75rem",
+                                                        }}
+                                                    />
+
+                                                    {ev.allows_guests && (
+                                                        <Chip
+                                                            icon={<Diversity1Icon sx={{ color: "white !important" }} />}
+                                                            label={t("family_invited_badge", "Family Invited")}
+                                                            size="small"
+                                                            sx={{ bgcolor: "#7B1FA2", color: "white", fontWeight: 800, fontSize: "0.75rem" }}
+                                                        />
+                                                    )}
+
+                                                    {isPassed && (
+                                                        <Chip
+                                                            icon={<LockClockIcon sx={{ color: "white !important" }} />}
+                                                            label="Event Started / Past"
+                                                            size="small"
+                                                            color="default"
+                                                            sx={{ fontWeight: 800, bgcolor: "grey.700", color: "white" }}
+                                                        />
+                                                    )}
+
+                                                    {ev.is_online && (
+                                                        <Chip
+                                                            icon={<VideoCameraFrontIcon sx={{ color: "white !important" }} />}
+                                                            label="Virtual Meeting"
+                                                            size="small"
+                                                            color="info"
+                                                            sx={{ fontWeight: 800, fontSize: "0.75rem" }}
+                                                        />
+                                                    )}
+                                                </Box>
+
+                                                <Typography variant="h5" sx={{ fontWeight: 800, color: "text.primary", mb: 1 }}>
+                                                    {ev.title}
+                                                </Typography>
+
+                                                {ev.description && (
+                                                    <Typography variant="body1" color="text.secondary" sx={{ mb: 2, lineHeight: 1.6 }}>
+                                                        {ev.description}
+                                                    </Typography>
+                                                )}
+
+                                                <Stack spacing={1} sx={{ mb: 2 }}>
+                                                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: "text.secondary" }}>
+                                                        <AccessTimeIcon fontSize="small" color="primary" />
+                                                        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+                                                            {timeStr}
+                                                        </Typography>
+                                                    </Box>
+
+                                                    <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, color: "text.secondary" }}>
+                                                        <LocationOnIcon fontSize="small" color="error" />
+                                                        <Typography variant="body1" sx={{ fontWeight: 600 }}>
+                                                            {ev.location}
+                                                        </Typography>
+
+                                                        {!ev.is_online && ev.location && (
+                                                            <Button
+                                                                size="small"
+                                                                variant="text"
+                                                                startIcon={<DirectionsIcon />}
+                                                                href={googleMapsUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                sx={{
+                                                                    fontWeight: 800,
+                                                                    color: "primary.main",
+                                                                    textTransform: "none",
+                                                                    p: 0,
+                                                                    ml: 1,
+                                                                }}
+                                                            >
+                                                                {t("drive_directions", "Open Map / Directions")}
+                                                            </Button>
+                                                        )}
+                                                    </Box>
+
+                                                    {ev.is_online && ev.meeting_link && !isPassed && (
+                                                        <Box sx={{ mt: 1 }}>
+                                                            <Button
+                                                                variant="outlined"
+                                                                size="small"
+                                                                startIcon={<VideoCameraFrontIcon />}
+                                                                href={ev.meeting_link}
+                                                                target="_blank"
+                                                                sx={{ fontWeight: 800, borderRadius: 2 }}
+                                                            >
+                                                                Join Video Meeting
+                                                            </Button>
+                                                        </Box>
+                                                    )}
+                                                </Stack>
+
+                                                {ev.duty_shifts && ev.duty_shifts.length > 0 && (
+                                                    <Box sx={{ mb: 2, p: 1.5, bgcolor: "background.default", borderRadius: 2.5 }}>
+                                                        <Typography variant="caption" sx={{ fontWeight: 800, color: "text.secondary", display: "block", mb: 1 }}>
+                                                            ⏱️ {t("duty_shifts_title", "Volunteer Duty Shifts")}:
+                                                        </Typography>
+                                                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                                                            {ev.duty_shifts.map((s) => {
+                                                                const isFull = s.max_volunteers ? (s.assigned_count || 0) >= s.max_volunteers : false;
+                                                                const isMine = ev.my_duty_shift_id === s.id;
+                                                                return (
+                                                                    <Chip
+                                                                        key={s.id}
+                                                                        icon={<AssignmentIndIcon />}
+                                                                        label={`${s.title} (${s.start_time} - ${s.end_time}) • ${s.assigned_count || 0}${s.max_volunteers ? `/${s.max_volunteers}` : ""
+                                                                            } ${isFull ? "(Full)" : ""}`}
+                                                                        color={isMine ? "primary" : isFull ? "default" : "info"}
+                                                                        variant={isMine ? "filled" : "outlined"}
+                                                                        sx={{ fontWeight: 700 }}
+                                                                    />
+                                                                );
+                                                            })}
+                                                        </Box>
+                                                    </Box>
+                                                )}
+
+                                                <Divider sx={{ my: 2 }} />
+
+                                                <Box
+                                                    sx={{
+                                                        display: "flex",
+                                                        flexDirection: { xs: "column", md: "row" },
+                                                        justifyContent: "space-between",
+                                                        alignItems: { xs: "stretch", md: "center" },
+                                                        gap: 2,
+                                                    }}
+                                                >
+                                                    <Box
+                                                        sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, cursor: "pointer" }}
+                                                        onClick={() => handleOpenAttendeesById(ev.id, ev.title)}
+                                                    >
+                                                        <PeopleAltIcon color="action" />
+                                                        <Chip label={`${ev.going_count} ${t("rsvp_going")}`} color="success" size="small" sx={{ fontWeight: 800 }} />
+                                                        {ev.total_guests_count > 0 && (
+                                                            <Chip label={`+${ev.total_guests_count} Guests`} color="secondary" size="small" sx={{ fontWeight: 800 }} />
+                                                        )}
+                                                        <Chip label={`${ev.maybe_count} ${t("rsvp_maybe")}`} color="warning" size="small" sx={{ fontWeight: 800 }} />
+                                                        <Chip label={`${ev.declined_count} ${t("rsvp_declined")}`} color="error" size="small" sx={{ fontWeight: 800 }} />
+                                                    </Box>
+
+                                                    {!isPassed ? (
+                                                        <Stack direction="row" spacing={1}>
+                                                            <Button
+                                                                variant={ev.my_rsvp === "GOING" ? "contained" : "outlined"}
+                                                                color="success"
+                                                                startIcon={<CheckCircleIcon />}
+                                                                onClick={() => handleRSVPAction(ev, "GOING")}
+                                                                sx={{ minHeight: 44, fontWeight: 800, flex: 1 }}
+                                                            >
+                                                                {t("rsvp_going")}
+                                                                {ev.my_rsvp === "GOING" && ev.my_guest_count > 0 && ` (+${ev.my_guest_count})`}
+                                                            </Button>
+                                                            <Button
+                                                                variant={ev.my_rsvp === "MAYBE" ? "contained" : "outlined"}
+                                                                color="warning"
+                                                                startIcon={<HelpIcon />}
+                                                                onClick={() => handleRSVPAction(ev, "MAYBE")}
+                                                                sx={{ minHeight: 44, fontWeight: 800, flex: 1 }}
+                                                            >
+                                                                {t("rsvp_maybe")}
+                                                            </Button>
+                                                            <Button
+                                                                variant={ev.my_rsvp === "DECLINED" ? "contained" : "outlined"}
+                                                                color="error"
+                                                                startIcon={<CancelIcon />}
+                                                                onClick={() => handleRSVPAction(ev, "DECLINED")}
+                                                                sx={{ minHeight: 44, fontWeight: 800, flex: 1 }}
+                                                            >
+                                                                {t("rsvp_declined")}
+                                                            </Button>
+                                                        </Stack>
+                                                    ) : (
+                                                        <Chip label="RSVP Closed (Event Started)" color="default" sx={{ fontWeight: 700 }} />
+                                                    )}
+                                                </Box>
+                                            </Box>
+
+                                            {canManage && (
+                                                <Stack direction="row" spacing={0.5} sx={{ alignSelf: { xs: "flex-end", sm: "flex-start" } }}>
+                                                    {!isPassed && (
+                                                        <Tooltip title="Edit Event">
+                                                            <IconButton color="primary" onClick={() => handleOpenEditDialog(ev)}>
+                                                                <EditIcon />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    )}
+                                                    <Tooltip title="Delete Event">
+                                                        <IconButton color="error" onClick={() => handleDeleteEvent(ev.id)}>
+                                                            <DeleteIcon />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                </Stack>
+                                            )}
+                                        </Box>
+                                    </CardContent>
+                                </Card>
+                            );
+                        })}
+                    </Stack>
+                )
+            )}
+
+            {/* ================= GOOGLE CALENDAR MODALS ================= */}
+            <CalendarEntryModal
+                open={calendarModalOpen}
+                onClose={() => {
+                    setCalendarModalOpen(false);
+                    setEditingCalendarItem(null);
+                }}
+                onSaved={() => {
+                    fetchCalendarFeed();
+                    fetchEvents();
+                }}
+                editingItem={editingCalendarItem}
+                initialStartDate={quickCreateStartDate}
+                initialAllDay={quickCreateAllDay}
+            />
+
+            <CalendarEventDetailDialog
+                open={Boolean(selectedCalendarItem)}
+                item={selectedCalendarItem}
+                onClose={() => setSelectedCalendarItem(null)}
+                onEditPlannedMeeting={(item) => {
+                    setEditingCalendarItem(item);
+                    setQuickCreateStartDate(null);
+                    setCalendarModalOpen(true);
+                }}
+                onEditClubEvent={(eventId) => {
+                    const found = events.find((ev) => ev.id === eventId);
+                    if (found) handleOpenEditDialog(found);
+                }}
+                onOpenEventRsvpModal={(item) => {
+                    const found = events.find((ev) => ev.id === item.source_id);
+                    if (found) {
+                        setActiveRsvpEvent(found);
+                        setSelectedGuestCount(found.my_guest_count || 0);
+                        setSelectedDutyShiftId(found.my_duty_shift_id || "");
+                        setRsvpModalOpen(true);
+                    }
+                }}
+                onOpenAttendees={(eventId, evTitle) => handleOpenAttendeesById(eventId, evTitle)}
+                onRefresh={() => {
+                    fetchCalendarFeed();
+                    fetchEvents();
+                }}
+                onJoinBuiltinVideo={(roomId) => {
+                    if (onJoinVideoRoom) {
+                        onJoinVideoRoom(roomId);
+                    }
+                }}
+            />
+
+            {/* ================= MODAL: CREATE / EDIT CLUB EVENT ================= */}
             <Dialog
                 open={openDialog}
                 onClose={() => setOpenDialog(false)}
@@ -909,7 +1103,6 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             {activeRsvpEvent?.title}
                         </Typography>
 
-                        {/* Family Members / Guests Counter */}
                         {activeRsvpEvent?.allows_guests && (
                             <Box sx={{ p: 2, bgcolor: "background.default", borderRadius: 3 }}>
                                 <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1, display: "flex", alignItems: "center", gap: 1 }}>
@@ -940,7 +1133,6 @@ export const Events: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             </Box>
                         )}
 
-                        {/* Duty Shifts Selector */}
                         {activeRsvpEvent?.duty_shifts && activeRsvpEvent.duty_shifts.length > 0 && (
                             <Box sx={{ p: 2, bgcolor: "background.default", borderRadius: 3 }}>
                                 <FormControl component="fieldset" fullWidth>
