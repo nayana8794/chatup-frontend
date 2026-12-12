@@ -788,5 +788,8 @@
     "join_external_meeting": "Online-Meeting beitreten",
     "cal_organizer_label": "Organisator",
     "cal_mom_record_note": "Im offiziellen Protokollarchiv gespeichert",
-    "cal_add_to_google": "Zu Chatup Kalender hinzufügen"
+    "cal_add_to_google": "Zu Chatup Kalender hinzufügen",
+    "cal_cannot_move_to_past": "Termine und Treffen können nicht in die Vergangenheit verschoben werden.",
+    "calendar_confirm_delete_finished": "Diese Veranstaltung bzw. dieses Treffen ist bereits beendet. Möchten Sie diesen Eintrag als autorisiertes Vorstandsmitglied dauerhaft löschen?",
+    "calendar_confirm_delete_future": "Möchten Sie diesen geplanten zukünftigen Termin wirklich löschen?"
 }

@@ -805,5 +805,8 @@
     "join_external_meeting": "Anslut till onlinemöte",
     "cal_organizer_label": "Arrangör",
     "cal_mom_record_note": "Registrerad i det officiella protokollarkivet",
-    "cal_add_to_google": "Lägg till i Chatup Kalender"
+    "cal_add_to_google": "Lägg till i Chatup Kalender",
+    "cal_cannot_move_to_past": "Evenemang och möten kan inte flyttas till ett passerat datum eller klockslag.",
+    "calendar_confirm_delete_finished": "Detta evenemang eller möte har redan avslutats. Vill du som behörig funktionär ta bort denna post permanent?",
+    "calendar_confirm_delete_future": "Är du säker på att du vill ta bort detta planerade framtida objekt?"
 }

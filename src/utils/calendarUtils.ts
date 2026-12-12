@@ -84,6 +84,7 @@ export interface CalendarUnifiedItem {
     // Permissions
     can_edit: boolean;
     can_move: boolean;
+    can_delete: boolean;
 }
 
 export interface CalendarColorOption {

@@ -73,7 +73,7 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
 
     const startDate = parseUtcDate(item.start_time);
     const endDate = item.end_time ? parseUtcDate(item.end_time) : null;
-    const isPassed = startDate < new Date();
+    const isPassed = (endDate || startDate) <= new Date();
     const headerContrast = getContrastTextColor(item.color_hex);
 
     const formattedDate = startDate.toLocaleDateString(undefined, {
@@ -135,7 +135,17 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
     };
 
     const handleDelete = async () => {
-        if (!window.confirm(t("calendar_confirm_delete", "Are you sure you want to delete this item?"))) return;
+        const confirmMsg = isPassed
+            ? t(
+                "calendar_confirm_delete_finished",
+                "This event/meeting has already finished. As an authorized officer, do you want to permanently delete this record?"
+            )
+            : t(
+                "calendar_confirm_delete_future",
+                "Are you sure you want to delete this planned future item?"
+            );
+        if (!window.confirm(confirmMsg)) return;
+
         setBusy(true);
         setErrMsg(null);
         try {
@@ -226,18 +236,18 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
 
                     <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
                         {item.can_edit && (
-                            <>
-                                <Tooltip title={t("calendar_edit_btn", "Edit")}>
-                                    <IconButton onClick={handleEditClick} size="small" sx={{ color: headerContrast }}>
-                                        <EditIcon fontSize="small" />
-                                    </IconButton>
-                                </Tooltip>
-                                <Tooltip title={t("delete_btn", "Delete")}>
-                                    <IconButton onClick={handleDelete} disabled={busy} size="small" sx={{ color: headerContrast }}>
-                                        <DeleteIcon fontSize="small" />
-                                    </IconButton>
-                                </Tooltip>
-                            </>
+                            <Tooltip title={t("calendar_edit_btn", "Edit")}>
+                                <IconButton onClick={handleEditClick} size="small" sx={{ color: headerContrast }}>
+                                    <EditIcon fontSize="small" />
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                        {item.can_delete && (
+                            <Tooltip title={t("delete_btn", "Delete")}>
+                                <IconButton onClick={handleDelete} disabled={busy} size="small" sx={{ color: headerContrast }}>
+                                    <DeleteIcon fontSize="small" />
+                                </IconButton>
+                            </Tooltip>
                         )}
                         <IconButton onClick={onClose} size="small" sx={{ color: headerContrast }}>
                             <CloseIcon fontSize="small" />
@@ -459,7 +469,7 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
                                 )}
                             </Box>
 
-                            {!(item.source_type === "EVENT" && isPassed) && (
+                            {!(item.source_type === "EVENT" && startDate <= new Date()) && (
                                 <Stack direction="row" spacing={1}>
                                     <Button
                                         variant={item.my_rsvp === "GOING" ? "contained" : "outlined"}

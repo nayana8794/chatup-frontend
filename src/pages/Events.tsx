@@ -120,11 +120,17 @@ export const Events: React.FC<{
         "VICE_PLANNER",
     ].includes(user?.role || "");
 
+    const canDeleteFinished = [
+        "SUPER_ADMIN",
+        "PRESIDENT",
+        "VICE_PRESIDENT",
+    ].includes(user?.role || "");
+
     const [events, setEvents] = useState<EventItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [tab, setTab] = useState<"CALENDAR" | "UPCOMING" | "PAST">("CALENDAR");
 
-    // Google Calendar Unified Feed States
+    // ChatUp Calendar Unified Feed States
     const [calendarItems, setCalendarItems] = useState<CalendarUnifiedItem[]>([]);
     const [calendarLoading, setCalendarLoading] = useState(true);
     const calendarRangeRef = useRef<{ start: Date; end: Date; initialized: boolean }>({
@@ -395,8 +401,18 @@ export const Events: React.FC<{
         }
     };
 
-    const handleDeleteEvent = async (eventId: string) => {
-        if (!window.confirm("Are you sure you want to delete this event?")) return;
+    const handleDeleteEvent = async (eventId: string, isFinished: boolean) => {
+        const confirmMsg = isFinished
+            ? t(
+                "calendar_confirm_delete_finished",
+                "This event/meeting has already finished. As an authorized officer, do you want to permanently delete this record?"
+            )
+            : t(
+                "calendar_confirm_delete_future",
+                "Are you sure you want to delete this planned future item?"
+            );
+        if (!window.confirm(confirmMsg)) return;
+
         try {
             await apiClient.delete(`/events/${eventId}`);
             fetchEvents();
@@ -523,7 +539,7 @@ export const Events: React.FC<{
                 />
             </Tabs>
 
-            {/* ================= TAB 1: GOOGLE CALENDAR UNIFIED VIEW ================= */}
+            {/* ================= TAB 1: CHATUP CALENDAR UNIFIED VIEW ================= */}
             {tab === "CALENDAR" && (
                 <ClubCalendarView
                     items={calendarItems}
@@ -558,7 +574,9 @@ export const Events: React.FC<{
                     <Stack spacing={3}>
                         {displayedEvents.map((ev) => {
                             const dateObj = parseUtcDate(ev.start_time);
+                            const endObj = ev.end_time ? parseUtcDate(ev.end_time) : dateObj;
                             const isPassed = dateObj < now;
+                            const isFinished = endObj <= now;
 
                             const monthStr = dateObj.toLocaleString("en-US", { month: "short" }).toUpperCase();
                             const dayStr = dateObj.getDate();
@@ -568,6 +586,9 @@ export const Events: React.FC<{
                             const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
                                 ev.location
                             )}`;
+
+                            const showEditButton = !isPassed && canManage;
+                            const showDeleteButton = (!isFinished && canManage) || (isFinished && canDeleteFinished);
 
                             return (
                                 <Card
@@ -812,20 +833,22 @@ export const Events: React.FC<{
                                                 </Box>
                                             </Box>
 
-                                            {canManage && (
+                                            {(showEditButton || showDeleteButton) && (
                                                 <Stack direction="row" spacing={0.5} sx={{ alignSelf: { xs: "flex-end", sm: "flex-start" } }}>
-                                                    {!isPassed && (
+                                                    {showEditButton && (
                                                         <Tooltip title="Edit Event">
                                                             <IconButton color="primary" onClick={() => handleOpenEditDialog(ev)}>
                                                                 <EditIcon />
                                                             </IconButton>
                                                         </Tooltip>
                                                     )}
-                                                    <Tooltip title="Delete Event">
-                                                        <IconButton color="error" onClick={() => handleDeleteEvent(ev.id)}>
-                                                            <DeleteIcon />
-                                                        </IconButton>
-                                                    </Tooltip>
+                                                    {showDeleteButton && (
+                                                        <Tooltip title="Delete Event">
+                                                            <IconButton color="error" onClick={() => handleDeleteEvent(ev.id, isFinished)}>
+                                                                <DeleteIcon />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    )}
                                                 </Stack>
                                             )}
                                         </Box>
@@ -837,7 +860,7 @@ export const Events: React.FC<{
                 )
             )}
 
-            {/* ================= GOOGLE CALENDAR MODALS ================= */}
+            {/* ================= CHATUP CALENDAR MODALS ================= */}
             <CalendarEntryModal
                 open={calendarModalOpen}
                 onClose={() => {

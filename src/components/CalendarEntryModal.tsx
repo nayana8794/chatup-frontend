@@ -237,7 +237,17 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
 
     const handleDelete = async () => {
         if (!editingItem || editingItem.source_type !== "PLANNED_MEETING") return;
-        if (!window.confirm(t("calendar_confirm_delete", "Delete this scheduled entry?"))) return;
+        const isFinished = (editingItem.end_time ? parseUtcDate(editingItem.end_time) : parseUtcDate(editingItem.start_time)) <= new Date();
+        const confirmMsg = isFinished
+            ? t(
+                "calendar_confirm_delete_finished",
+                "This event/meeting has already finished. As an authorized officer, do you want to permanently delete this record?"
+            )
+            : t(
+                "calendar_confirm_delete_future",
+                "Are you sure you want to delete this planned future item?"
+            );
+        if (!window.confirm(confirmMsg)) return;
 
         setSaving(true);
         try {
@@ -529,7 +539,7 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
                 </DialogContent>
 
                 <DialogActions sx={{ p: 2.5, justifyContent: "space-between" }}>
-                    {editingItem && editingItem.source_type === "PLANNED_MEETING" && editingItem.can_edit ? (
+                    {editingItem && editingItem.source_type === "PLANNED_MEETING" && editingItem.can_delete ? (
                         <Button
                             color="error"
                             startIcon={<DeleteIcon />}

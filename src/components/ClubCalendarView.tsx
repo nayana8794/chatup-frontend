@@ -279,7 +279,23 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
             hourOverride !== undefined ? 0 : orig.getMinutes(),
             0
         );
+        const now = new Date();
+        const isTargetPast = draggedItem.all_day
+            ? new Date(target.getFullYear(), target.getMonth(), target.getDate(), 23, 59, 59) < now
+            : target <= now;
+
         setDraggedItem(null);
+
+        if (isTargetPast) {
+            alert(
+                t(
+                    "cal_cannot_move_to_past",
+                    "Events and meetings cannot be moved to a past date or time."
+                )
+            );
+            return;
+        }
+
         await onMoveItem(draggedItem, target);
     };
 
@@ -662,7 +678,9 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                 <Box
                                                     key={it.id}
                                                     draggable={it.can_move}
-                                                    onDragStart={() => setDraggedItem(it)}
+                                                    onDragStart={() => {
+                                                        if (it.can_move) setDraggedItem(it);
+                                                    }}
                                                     onClick={(ev) => {
                                                         ev.stopPropagation();
                                                         onSelectItem(it);
@@ -679,7 +697,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                         px: 1,
                                                         py: 0.4,
                                                         zIndex: 3,
-                                                        cursor: "pointer",
+                                                        cursor: it.can_move ? "grab" : "pointer",
                                                         overflow: "hidden",
                                                         boxShadow: 2,
                                                         border: "1px solid rgba(255,255,255,0.25)",
@@ -1021,7 +1039,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                             draggable={it.can_move}
                                                             onDragStart={(e) => {
                                                                 e.stopPropagation();
-                                                                setDraggedItem(it);
+                                                                if (it.can_move) setDraggedItem(it);
                                                             }}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
@@ -1038,6 +1056,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                                 whiteSpace: "nowrap",
                                                                 overflow: "hidden",
                                                                 textOverflow: "ellipsis",
+                                                                cursor: it.can_move ? "grab" : "pointer",
                                                                 opacity: it.status === "CANCELLED" ? 0.55 : 1,
                                                                 textDecoration: it.status === "CANCELLED" ? "line-through" : "none",
                                                                 border: it.source_type === "PROPOSAL" ? "1px dashed rgba(255,255,255,0.8)" : "none",

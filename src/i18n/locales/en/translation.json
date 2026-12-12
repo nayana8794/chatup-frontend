@@ -803,5 +803,8 @@
     "join_external_meeting": "Join Online Meeting",
     "cal_organizer_label": "Organizer",
     "cal_mom_record_note": "Recorded in Official Meeting Minutes Archive",
-    "cal_add_to_google": "Add to Chatup Calendar"
+    "cal_add_to_google": "Add to Chatup Calendar",
+    "cal_cannot_move_to_past": "Events and meetings cannot be moved to a past date or time.",
+    "calendar_confirm_delete_finished": "This event/meeting has already finished. As an authorized officer, do you want to permanently delete this record?",
+    "calendar_confirm_delete_future": "Are you sure you want to delete this planned future item?"
 }

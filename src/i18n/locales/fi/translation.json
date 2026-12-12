@@ -804,5 +804,8 @@
     "join_external_meeting": "Liity verkkokokoukseen",
     "cal_organizer_label": "Järjestäjä",
     "cal_mom_record_note": "Tallennettu viralliseen pöytäkirja-arkistoon",
-    "cal_add_to_google": "Lisää Chatup-kalenteriin"
+    "cal_add_to_google": "Lisää Chatup-kalenteriin",
+    "cal_cannot_move_to_past": "Tapahtumia ja kokouksia ei voi siirtää menneisyyteen.",
+    "calendar_confirm_delete_finished": "Tämä tapahtuma tai kokous on jo päättynyt. Haluatko valtuutettuna virkailijana poistaa tämän merkinnän pysyvästi?",
+    "calendar_confirm_delete_future": "Haluatko varmasti poistaa tämän tulevan merkinnän?"
 }
