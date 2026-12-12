@@ -503,7 +503,7 @@ export const Events: React.FC<{
                 <Tab
                     icon={<CalendarMonthIcon />}
                     iconPosition="start"
-                    label={t("cal_tab_calendar", "Google Calendar")}
+                    label={t("cal_tab_calendar", "ChatUp Calendar")}
                     value="CALENDAR"
                     sx={{ fontWeight: 800, fontSize: "1rem", minHeight: 52 }}
                 />

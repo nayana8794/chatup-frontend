@@ -29,7 +29,6 @@ import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import HelpIcon from "@mui/icons-material/Help";
 import CancelIcon from "@mui/icons-material/Cancel";
-import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import AssignmentIndIcon from "@mui/icons-material/AssignmentInd";
 import Diversity1Icon from "@mui/icons-material/Diversity1";
 import PersonIcon from "@mui/icons-material/Person";
@@ -39,7 +38,6 @@ import { useTranslation } from "react-i18next";
 import apiClient from "../api/client";
 import {
     type CalendarUnifiedItem,
-    buildGoogleCalendarUrl,
     getContrastTextColor,
     parseUtcDate,
 } from "../utils/calendarUtils";
@@ -172,7 +170,7 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
             fullWidth
             sx={{ "& .MuiDialog-paper": { m: { xs: 1.5, sm: 2 }, borderRadius: 3.5, overflow: "hidden" } }}
         >
-            {/* Google Calendar Colored Banner Header */}
+            {/* Colored Banner Header */}
             <DialogTitle
                 sx={{
                     bgcolor: item.color_hex || "#002F6C",
@@ -500,19 +498,8 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
                 </Stack>
             </DialogContent>
 
-            <DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: 2.5, justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-                <Button
-                    size="small"
-                    variant="text"
-                    endIcon={<OpenInNewIcon />}
-                    href={buildGoogleCalendarUrl(item)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    sx={{ fontWeight: 800, textTransform: "none" }}
-                >
-                    {t("cal_add_to_google", "Add to Google Calendar")}
-                </Button>
-                <Button onClick={onClose} variant="contained" sx={{ fontWeight: 800, minHeight: 44 }}>
+            <DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: 2.5, justifyContent: "flex-end" }}>
+                <Button onClick={onClose} variant="contained" sx={{ fontWeight: 800, minHeight: 44, px: 3 }}>
                     {t("close_btn", "Close")}
                 </Button>
             </DialogActions>

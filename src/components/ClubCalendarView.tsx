@@ -708,7 +708,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
         );
     };
 
-    // Agenda / Schedule View Dates (Sorted unique days with events in current month or upcoming)
+    // Agenda / Schedule View Dates
     const agendaGroups = useMemo(() => {
         const grouped: Record<string, { date: Date; items: CalendarUnifiedItem[] }> = {};
         filteredItems.forEach((it) => {
@@ -724,7 +724,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
 
     return (
         <Paper elevation={3} sx={{ borderRadius: 3.5, overflow: "hidden", bgcolor: "background.paper" }}>
-            {/* ================= GOOGLE CALENDAR TOP TOOLBAR ================= */}
+            {/* ================= CALENDAR TOP TOOLBAR ================= */}
             <Box sx={{ p: { xs: 1.5, sm: 2 }, borderBottom: 1, borderColor: "divider" }}>
                 <Stack
                     direction={{ xs: "column", md: "row" }}
@@ -732,7 +732,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                     sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", md: "center" } }}
                 >
                     {/* Left: Sidebar toggle, Today, Prev/Next, Title */}
-                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 0.8 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.8 }}>
                         <Tooltip title={t("cal_toggle_filters", "Toggle Filters & Mini Calendar")}>
                             <IconButton onClick={() => setSidebarOpen((p) => !p)} sx={{ minWidth: 44, minHeight: 44 }}>
                                 <FilterListIcon />
@@ -749,28 +749,40 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                             {t("cal_today_btn", "Today")}
                         </Button>
 
-                        <Stack direction="row">
-                            <IconButton onClick={() => navigatePeriod(-1)} sx={{ minWidth: 42, minHeight: 42 }}>
+                        <Box sx={{ display: "flex", alignItems: "center" }}>
+                            <IconButton onClick={() => navigatePeriod(-1)} sx={{ minWidth: 40, minHeight: 40 }}>
                                 <ChevronLeftIcon />
                             </IconButton>
-                            <IconButton onClick={() => navigatePeriod(1)} sx={{ minWidth: 42, minHeight: 42 }}>
+                            <IconButton onClick={() => navigatePeriod(1)} sx={{ minWidth: 40, minHeight: 40 }}>
                                 <ChevronRightIcon />
                             </IconButton>
-                        </Stack>
+                        </Box>
 
                         <Typography variant="h6" sx={{ fontWeight: 900, fontSize: { xs: "1.05rem", sm: "1.25rem" } }}>
                             {headerTitle}
                         </Typography>
-                    </Stack>
+                    </Box>
 
-                    {/* Right: Search, View Switcher, Export .ics, + Create */}
-                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+                    {/* Right: Full-width Search on mobile + View Switcher, Export .ics, + Create */}
+                    <Box
+                        sx={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            alignItems: "center",
+                            gap: 1.2,
+                            width: { xs: "100%", md: "auto" },
+                        }}
+                    >
                         <TextField
                             size="small"
                             placeholder={t("cal_search_placeholder", "Search events & meetings...")}
                             value={searchText}
                             onChange={(e) => setSearchText(e.target.value)}
-                            sx={{ flex: { xs: 1, sm: "0 1 210px" }, "& .MuiInputBase-root": { minHeight: 42 } }}
+                            sx={{
+                                flex: { xs: "1 1 100%", sm: "0 1 220px" },
+                                minWidth: 0,
+                                "& .MuiInputBase-root": { minHeight: 44 },
+                            }}
                             slotProps={{
                                 input: {
                                     startAdornment: <SearchIcon fontSize="small" sx={{ mr: 0.8, color: "text.secondary" }} />,
@@ -783,47 +795,63 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                             }}
                         />
 
-                        <Select
-                            size="small"
-                            value={viewMode}
-                            onChange={(e) => setViewMode(e.target.value as CalendarViewMode)}
-                            sx={{ minWidth: 120, height: 42, fontWeight: 800, borderRadius: 2 }}
-                        >
-                            <MenuItem value="month">{t("cal_view_month", "Month")}</MenuItem>
-                            <MenuItem value="week">{t("cal_view_week", "Week")}</MenuItem>
-                            <MenuItem value="day">{t("cal_view_day", "Day")}</MenuItem>
-                            <MenuItem value="schedule">{t("cal_view_schedule", "Schedule")}</MenuItem>
-                        </Select>
-
-                        <Tooltip title={t("cal_export_ics_tooltip", "Export .ics (Google / Apple / Outlook)")}>
-                            <Button
-                                variant="outlined"
-                                size="small"
-                                startIcon={<FileDownloadIcon />}
-                                onClick={handleDownloadIcs}
-                                sx={{ minHeight: 42, fontWeight: 800, borderRadius: 2 }}
-                            >
-                                .ics
-                            </Button>
-                        </Tooltip>
-
-                        <Button
-                            variant="contained"
-                            color="primary"
-                            size="small"
-                            startIcon={<AddIcon />}
-                            onClick={(e) => {
-                                if (canManageEvents) {
-                                    setCreateAnchorEl(e.currentTarget);
-                                } else {
-                                    onQuickCreateMeeting(currentDate, false);
-                                }
+                        <Box
+                            sx={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 1,
+                                flex: { xs: "1 1 100%", sm: "0 0 auto" },
+                                justifyContent: { xs: "space-between", sm: "flex-end" },
                             }}
-                            sx={{ minHeight: 42, fontWeight: 900, borderRadius: 2.5, px: 2 }}
                         >
-                            {t("cal_create_btn", "Create")}
-                        </Button>
-                    </Stack>
+                            <Select
+                                size="small"
+                                value={viewMode}
+                                onChange={(e) => setViewMode(e.target.value as CalendarViewMode)}
+                                sx={{
+                                    flex: { xs: 1, sm: "initial" },
+                                    minWidth: 110,
+                                    height: 44,
+                                    fontWeight: 800,
+                                    borderRadius: 2,
+                                }}
+                            >
+                                <MenuItem value="month">{t("cal_view_month", "Month")}</MenuItem>
+                                <MenuItem value="week">{t("cal_view_week", "Week")}</MenuItem>
+                                <MenuItem value="day">{t("cal_view_day", "Day")}</MenuItem>
+                                <MenuItem value="schedule">{t("cal_view_schedule", "Schedule")}</MenuItem>
+                            </Select>
+
+                            <Tooltip title={t("cal_export_ics_tooltip", "Export .ics (Calendar Sync)")}>
+                                <Button
+                                    variant="outlined"
+                                    size="small"
+                                    startIcon={<FileDownloadIcon />}
+                                    onClick={handleDownloadIcs}
+                                    sx={{ minHeight: 44, fontWeight: 800, borderRadius: 2, flexShrink: 0 }}
+                                >
+                                    .ics
+                                </Button>
+                            </Tooltip>
+
+                            <Button
+                                variant="contained"
+                                color="primary"
+                                size="small"
+                                startIcon={<AddIcon />}
+                                onClick={(e) => {
+                                    if (canManageEvents) {
+                                        setCreateAnchorEl(e.currentTarget);
+                                    } else {
+                                        onQuickCreateMeeting(currentDate, false);
+                                    }
+                                }}
+                                sx={{ minHeight: 44, fontWeight: 900, borderRadius: 2.5, px: 2, flexShrink: 0 }}
+                            >
+                                {t("cal_create_btn", "Create")}
+                            </Button>
+                        </Box>
+                    </Box>
                 </Stack>
             </Box>
 
@@ -983,9 +1011,10 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                             <Stack spacing={0.35}>
                                                 {visibleItems.map((it) => {
                                                     const s = parseUtcDate(it.start_time);
-                                                    const timePrefix = it.all_day
-                                                        ? ""
-                                                        : `${s.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} `;
+                                                    const timePrefix =
+                                                        it.all_day || isMobile
+                                                            ? ""
+                                                            : `${s.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} `;
                                                     return (
                                                         <Box
                                                             key={it.id}
@@ -999,12 +1028,12 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                                 onSelectItem(it);
                                                             }}
                                                             sx={{
-                                                                px: 0.7,
+                                                                px: 0.6,
                                                                 py: 0.25,
                                                                 borderRadius: 1,
                                                                 bgcolor: it.color_hex,
                                                                 color: getContrastTextColor(it.color_hex),
-                                                                fontSize: "0.73rem",
+                                                                fontSize: "0.72rem",
                                                                 fontWeight: 700,
                                                                 whiteSpace: "nowrap",
                                                                 overflow: "hidden",
