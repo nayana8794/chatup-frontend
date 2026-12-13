@@ -49,6 +49,7 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import PresentToAllIcon from "@mui/icons-material/PresentToAll";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
 import {
@@ -137,12 +138,13 @@ const ParticipantVideoTile: React.FC<{
     isScreenShare = false,
     callType = "video",
 }) => {
+        const { t } = useTranslation();
         const videoRef = useRef<HTMLVideoElement>(null);
 
         const hasLiveVideoTrack = Boolean(
             stream &&
             stream.getVideoTracks().length > 0 &&
-            stream.getVideoTracks().some((t) => t.enabled && t.readyState === "live")
+            stream.getVideoTracks().some((tTrack) => tTrack.enabled && tTrack.readyState === "live")
         );
 
         const showVideo = isScreenShare || (callType === "video" && isVideoEnabled && hasLiveVideoTrack);
@@ -230,7 +232,13 @@ const ParticipantVideoTile: React.FC<{
                             {peerName}
                         </Typography>
                         <Chip
-                            label={isLocal ? "Your Camera Off" : callType === "audio" ? "Audio Only" : "Camera Off"}
+                            label={
+                                isLocal
+                                    ? t("call_your_cam_off", "Your Camera Off")
+                                    : callType === "audio"
+                                        ? t("call_audio_only", "Audio Only")
+                                        : t("call_cam_off_badge", "Camera Off")
+                            }
                             size="small"
                             sx={{ bgcolor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.85)", fontSize: "0.72rem", height: 22, fontWeight: 700 }}
                         />
@@ -240,7 +248,7 @@ const ParticipantVideoTile: React.FC<{
                 {hasHandRaised && (
                     <Chip
                         icon={<PanToolIcon sx={{ color: "#FFC107 !important", fontSize: 16 }} />}
-                        label="Hand Raised"
+                        label={t("call_hand_raised", "Hand Raised")}
                         size="small"
                         sx={{
                             position: "absolute",
@@ -273,7 +281,7 @@ const ParticipantVideoTile: React.FC<{
                     }}
                 >
                     <Typography sx={{ color: "white", fontWeight: 800, fontSize: "0.78rem" }}>
-                        {peerName} {isLocal ? "(You)" : ""}
+                        {peerName} {isLocal ? `(${t("call_you_label", "You")})` : ""}
                     </Typography>
                     <Chip
                         label={peerRole}
@@ -312,6 +320,7 @@ export const Calling: React.FC<{
     initialCallType?: "video" | "audio";
     initialIsInitiator?: boolean;
 }> = ({ onBack, initialRoomId, initialCallType = "video", initialIsInitiator = false }) => {
+    const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
     const isOfficer = OFFICER_ROLES.includes(user?.role ?? "");
@@ -322,7 +331,7 @@ export const Calling: React.FC<{
         initialRoomId ? "connecting" : "lobby"
     );
     const [callType, setCallType] = useState<"video" | "audio">(initialCallType);
-    const [statusText, setStatusText] = useState("Connecting…");
+    const [statusText, setStatusText] = useState(() => t("connecting_call", "Connecting…"));
     const [audioMuted, setAudioMuted] = useState(false);
     const [videoMuted, setVideoMuted] = useState(initialCallType === "audio");
     const [isScreenSharing, setIsScreenSharing] = useState(false);
@@ -461,17 +470,17 @@ export const Calling: React.FC<{
         hasConnectedAnyPeerRef.current = false;
 
         if (screenStreamRef.current) {
-            screenStreamRef.current.getTracks().forEach((t) => t.stop());
+            screenStreamRef.current.getTracks().forEach((tr) => tr.stop());
             screenStreamRef.current = null;
         }
 
         if (cameraStreamRef.current) {
-            cameraStreamRef.current.getTracks().forEach((t) => t.stop());
+            cameraStreamRef.current.getTracks().forEach((tr) => tr.stop());
             cameraStreamRef.current = null;
         }
 
         if (localStreamRef.current) {
-            localStreamRef.current.getTracks().forEach((t) => t.stop());
+            localStreamRef.current.getTracks().forEach((tr) => tr.stop());
             localStreamRef.current = null;
         }
         setLocalStream(null);
@@ -520,10 +529,10 @@ export const Calling: React.FC<{
 
     useEffect(() => {
         if (initialRoomId) {
-            const t = setTimeout(() => {
+            const timer = setTimeout(() => {
                 void initCall(initialRoomId, initialIsInitiator, initialCallType);
             }, 250);
-            return () => clearTimeout(t);
+            return () => clearTimeout(timer);
         }
     }, [initialRoomId, initialCallType, initialIsInitiator]);
 
@@ -628,7 +637,7 @@ export const Calling: React.FC<{
         setCallType(selectedType);
         setVideoMuted(isAudio);
         setPermError("");
-        setStatusText("Accessing audio & devices…");
+        setStatusText(t("call_accessing_devices", "Accessing audio & devices…"));
         setRemoteParticipants([]);
         setIsCallerWaiting(isInitiator);
 
@@ -643,10 +652,10 @@ export const Calling: React.FC<{
         } catch {
             try {
                 stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                if (wantVideo) setPermError("Camera not available – running in audio-only mode");
+                if (wantVideo) setPermError(t("call_no_cam_audio_only", "Camera not available – running in audio-only mode"));
             } catch {
                 setIsCallerWaiting(false);
-                setPermError("Microphone access denied. Please check browser permissions.");
+                setPermError(t("call_mic_denied", "Microphone access denied. Please check browser permissions."));
                 setView("lobby");
                 return;
             }
@@ -664,7 +673,11 @@ export const Calling: React.FC<{
         wsRef.current = ws;
 
         ws.onopen = () => {
-            setStatusText(isInitiator ? "Ringing selected members…" : "Connected to conference");
+            setStatusText(
+                isInitiator
+                    ? t("call_ringing_members", "Ringing selected members…")
+                    : t("call_connected_conf", "Connected to conference")
+            );
             ws.send(
                 JSON.stringify({
                     type: "peer-media-state",
@@ -688,9 +701,9 @@ export const Calling: React.FC<{
                 setCallType(incomingType);
                 if (incomingType === "audio") {
                     setVideoMuted(true);
-                    localStreamRef.current?.getVideoTracks().forEach((t) => {
-                        t.enabled = false;
-                        t.stop();
+                    localStreamRef.current?.getVideoTracks().forEach((tr) => {
+                        tr.enabled = false;
+                        tr.stop();
                     });
                 }
                 return;
@@ -847,18 +860,18 @@ export const Calling: React.FC<{
                 triggerFloatingEmoji(msg.emoji as string);
             } else if (type === "force-mute") {
                 const audioTracks = localStreamRef.current?.getAudioTracks() ?? [];
-                audioTracks.forEach((t) => { t.enabled = false; });
+                audioTracks.forEach((tr) => { tr.enabled = false; });
                 setAudioMuted(true);
                 broadcastMuteState(true);
-                alert("The President / Host has muted your microphone.");
+                alert(t("call_host_muted_you", "The President / Host has muted your microphone."));
             } else if (type === "force-stop-video") {
                 const videoTracks = localStreamRef.current?.getVideoTracks() ?? [];
-                videoTracks.forEach((t) => { t.enabled = false; t.stop(); });
+                videoTracks.forEach((tr) => { tr.enabled = false; tr.stop(); });
                 setVideoMuted(true);
                 broadcastVideoState(false);
-                alert("The President / Host has turned off your camera.");
+                alert(t("call_host_stopped_cam", "The President / Host has turned off your camera."));
             } else if (type === "force-kick") {
-                alert("You have been removed from the meeting by the President / Host.");
+                alert(t("call_host_kicked_you", "You have been removed from the meeting by the President / Host."));
                 handleExplicitHangUp(false);
             } else if (type === "peer-left" || type === "hangup") {
                 const pId = msg.peer_id as string;
@@ -900,7 +913,7 @@ export const Calling: React.FC<{
     function toggleAudio() {
         const tracks = localStreamRef.current?.getAudioTracks() ?? [];
         const nextMuteState = !audioMuted;
-        tracks.forEach((t) => { t.enabled = !nextMuteState; });
+        tracks.forEach((tr) => { tr.enabled = !nextMuteState; });
         setAudioMuted(nextMuteState);
         broadcastMuteState(nextMuteState);
     }
@@ -933,11 +946,11 @@ export const Calling: React.FC<{
                 setVideoMuted(false);
                 broadcastVideoState(true);
             } catch {
-                alert("Unable to access camera.");
+                alert(t("call_cam_error", "Unable to access camera."));
             }
         } else {
             const tracks = localStreamRef.current?.getVideoTracks() ?? [];
-            tracks.forEach((t) => { t.enabled = false; t.stop(); });
+            tracks.forEach((tr) => { tr.enabled = false; tr.stop(); });
             setVideoMuted(true);
             broadcastVideoState(false);
         }
@@ -995,12 +1008,12 @@ export const Calling: React.FC<{
     async function toggleScreen() {
         if (isScreenSharing) {
             if (screenStreamRef.current) {
-                screenStreamRef.current.getTracks().forEach((t) => t.stop());
+                screenStreamRef.current.getTracks().forEach((tr) => tr.stop());
                 screenStreamRef.current = null;
             }
             setIsScreenSharing(false);
 
-            const camTrack = cameraStreamRef.current?.getVideoTracks().find((t) => t.readyState === "live");
+            const camTrack = cameraStreamRef.current?.getVideoTracks().find((tr) => tr.readyState === "live");
             if (camTrack && localStreamRef.current) {
                 Object.values(peerConnectionsRef.current).forEach((pc) => {
                     const sender = pc.getSenders().find((s) => s.track?.kind === "video");
@@ -1057,7 +1070,7 @@ export const Calling: React.FC<{
 
     async function startSelectedGroupConference(type: "video" | "audio") {
         if (selectedGroupMemberIds.length === 0) {
-            alert("Please select at least one member to call.");
+            alert(t("call_select_at_least_one", "Please select at least one member to call."));
             return;
         }
         setGroupPickerOpen(false);
@@ -1187,11 +1200,14 @@ export const Calling: React.FC<{
                     </Box>
 
                     <Typography variant="h5" sx={{ fontWeight: 900, mb: 1, letterSpacing: 0.5 }}>
-                        Meeting Concluded
+                        {t("call_meeting_concluded_title", "Meeting Concluded")}
                     </Typography>
 
                     <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.78)", mb: 3.5, lineHeight: 1.6 }}>
-                        The virtual club meeting has been officially concluded by the host. Thank you for your active participation!
+                        {t(
+                            "call_meeting_concluded_desc",
+                            "The virtual club meeting has been officially concluded by the host. Thank you for your active participation!"
+                        )}
                     </Typography>
 
                     <Button
@@ -1213,7 +1229,7 @@ export const Calling: React.FC<{
                             "&:hover": { bgcolor: "#001A3D" },
                         }}
                     >
-                        Return to Dashboard
+                        {t("call_return_dashboard", "Return to Dashboard")}
                     </Button>
                 </Paper>
             </Box>
@@ -1237,7 +1253,7 @@ export const Calling: React.FC<{
 
         return (
             <Box sx={{ position: "fixed", inset: 0, bgcolor: "#080e14", zIndex: 9999, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                {/* Top Navigation Bar: Timer, Ringing Status & Participants Button */}
+                {/* Top Navigation Bar */}
                 <Box
                     sx={{
                         position: "absolute",
@@ -1278,7 +1294,7 @@ export const Calling: React.FC<{
                         {isCallerWaiting && remoteParticipants.length === 0 && (
                             <Chip
                                 icon={<NotificationsActiveIcon sx={{ color: "#F2A900 !important", fontSize: 16 }} />}
-                                label="Ringing…"
+                                label={t("call_ringing_badge", "Ringing…")}
                                 size="small"
                                 sx={{
                                     bgcolor: "rgba(242, 169, 0, 0.2)",
@@ -1309,7 +1325,9 @@ export const Calling: React.FC<{
                             "&:hover": { bgcolor: "rgba(0,0,0,0.85)" },
                         }}
                     >
-                        {isMobile ? `(${remoteParticipants.length + 1})` : `Participants (${remoteParticipants.length + 1})`}
+                        {isMobile
+                            ? `(${remoteParticipants.length + 1})`
+                            : `${t("call_participants_btn", "Participants")} (${remoteParticipants.length + 1})`}
                     </Button>
                 </Box>
 
@@ -1331,7 +1349,7 @@ export const Calling: React.FC<{
                         <Box sx={{ flex: 1, width: "100%", minHeight: 0 }}>
                             {isScreenSharing ? (
                                 <ParticipantVideoTile
-                                    peerName={`${user?.full_name} (Sharing Screen)`}
+                                    peerName={`${user?.full_name} (${t("call_sharing_screen", "Sharing Screen")})`}
                                     peerRole={user?.role || "MEMBER"}
                                     stream={localStream}
                                     isAudioMuted={audioMuted}
@@ -1342,7 +1360,7 @@ export const Calling: React.FC<{
                             ) : (
                                 remotePresenter && (
                                     <ParticipantVideoTile
-                                        peerName={`${remotePresenter.peerName} (Sharing Screen)`}
+                                        peerName={`${remotePresenter.peerName} (${t("call_sharing_screen", "Sharing Screen")})`}
                                         peerRole={remotePresenter.peerRole}
                                         stream={remotePresenter.stream}
                                         isAudioMuted={remotePresenter.audioMuted}
@@ -1366,7 +1384,7 @@ export const Calling: React.FC<{
                         >
                             <Box sx={{ width: { xs: 120, sm: 150 }, flexShrink: 0, height: "100%" }}>
                                 <ParticipantVideoTile
-                                    peerName={user?.full_name || "You"}
+                                    peerName={user?.full_name || t("call_you_label", "You")}
                                     peerRole={user?.role || "MEMBER"}
                                     stream={isScreenSharing ? cameraStreamRef.current : localStream}
                                     isAudioMuted={audioMuted}
@@ -1410,7 +1428,7 @@ export const Calling: React.FC<{
                         }}
                     >
                         <ParticipantVideoTile
-                            peerName={user?.full_name || "You"}
+                            peerName={user?.full_name || t("call_you_label", "You")}
                             peerRole={user?.role || "MEMBER"}
                             stream={localStream}
                             isAudioMuted={audioMuted}
@@ -1503,26 +1521,52 @@ export const Calling: React.FC<{
                         )}
 
                         <Stack direction="row" spacing={{ xs: 2.5, sm: 3 }} sx={{ justifyContent: "center", alignItems: "center" }}>
-                            <ControlBtn active={audioMuted} label={audioMuted ? "Unmute" : "Mute"} onClick={toggleAudio}>
+                            <ControlBtn
+                                active={audioMuted}
+                                label={audioMuted ? t("call_unmute_short", "Unmute") : t("call_mute_short", "Mute")}
+                                onClick={toggleAudio}
+                            >
                                 {audioMuted ? <MicOffIcon /> : <MicIcon />}
                             </ControlBtn>
 
                             <ControlBtn
                                 active={videoMuted || callType === "audio"}
-                                label={videoMuted || callType === "audio" ? "Cam On" : "Cam Off"}
+                                label={
+                                    videoMuted || callType === "audio"
+                                        ? t("call_cam_on_short", "Cam On")
+                                        : t("call_cam_off_short", "Cam Off")
+                                }
                                 onClick={toggleVideo}
                             >
                                 {videoMuted || callType === "audio" ? <VideocamOffIcon /> : <VideocamIcon />}
                             </ControlBtn>
 
                             {isVideoSession && (
-                                <ControlBtn active={isHandRaised} activeColor="warning.main" label={isHandRaised ? "Lower Hand" : "Raise Hand"} onClick={toggleHandRaise}>
+                                <ControlBtn
+                                    active={isHandRaised}
+                                    activeColor="warning.main"
+                                    label={
+                                        isHandRaised
+                                            ? t("call_lower_hand", "Lower Hand")
+                                            : t("call_raise_hand", "Raise Hand")
+                                    }
+                                    onClick={toggleHandRaise}
+                                >
                                     {isHandRaised ? <PanToolIcon /> : <PanToolOutlinedIcon />}
                                 </ControlBtn>
                             )}
 
                             {isVideoSession && isOfficer && (
-                                <ControlBtn active={isScreenSharing} activeColor="info.main" label={isScreenSharing ? "Stop Share" : "Share"} onClick={toggleScreen}>
+                                <ControlBtn
+                                    active={isScreenSharing}
+                                    activeColor="info.main"
+                                    label={
+                                        isScreenSharing
+                                            ? t("call_stop_share", "Stop Share")
+                                            : t("call_share_screen", "Share")
+                                    }
+                                    onClick={toggleScreen}
+                                >
                                     {isScreenSharing ? <StopScreenShareIcon /> : <PresentToAllIcon />}
                                 </ControlBtn>
                             )}
@@ -1542,7 +1586,7 @@ export const Calling: React.FC<{
                                     <CallEndIcon sx={{ fontSize: 28 }} />
                                 </IconButton>
                                 <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)", fontSize: "0.65rem", fontWeight: 700 }}>
-                                    {isOfficer ? "End Meeting" : "Leave"}
+                                    {isOfficer ? t("call_end_meeting", "End Meeting") : t("call_leave_meeting", "Leave")}
                                 </Typography>
                             </Box>
                         </Stack>
@@ -1569,10 +1613,10 @@ export const Calling: React.FC<{
                     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
                         <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 2 }}>
                             <Typography variant="h6" sx={{ fontWeight: 900, color: "white", fontSize: { xs: "1.1rem", sm: "1.25rem" } }}>
-                                👥 Meeting Participants
+                                👥 {t("call_participants_drawer_title", "Meeting Participants")}
                             </Typography>
                             <Chip
-                                label={`${remoteParticipants.length + 1} Online`}
+                                label={`${remoteParticipants.length + 1} ${t("call_online_badge", "Online")}`}
                                 color="success"
                                 size="small"
                                 sx={{ fontWeight: 800, height: 24 }}
@@ -1599,7 +1643,7 @@ export const Calling: React.FC<{
                                         </Avatar>
                                         <Box sx={{ minWidth: 0 }}>
                                             <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "white" }} noWrap>
-                                                {user?.full_name} (You)
+                                                {user?.full_name} ({t("call_you_label", "You")})
                                             </Typography>
                                             <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.7)", fontWeight: 700 }}>
                                                 {user?.role}
@@ -1609,12 +1653,12 @@ export const Calling: React.FC<{
 
                                     <Stack direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
                                         {audioMuted ? (
-                                            <Chip icon={<MicOffIcon sx={{ fontSize: 13, color: "white !important" }} />} label="Muted" size="small" sx={{ bgcolor: "#d32f2f", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
+                                            <Chip icon={<MicOffIcon sx={{ fontSize: 13, color: "white !important" }} />} label={t("call_muted_badge", "Muted")} size="small" sx={{ bgcolor: "#d32f2f", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
                                         ) : (
-                                            <Chip icon={<MicIcon sx={{ fontSize: 13, color: "white !important" }} />} label="Mic On" size="small" sx={{ bgcolor: "#2e7d32", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
+                                            <Chip icon={<MicIcon sx={{ fontSize: 13, color: "white !important" }} />} label={t("call_mic_on_badge", "Mic On")} size="small" sx={{ bgcolor: "#2e7d32", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
                                         )}
                                         {videoMuted && (
-                                            <Chip label="Cam Off" size="small" sx={{ bgcolor: "rgba(255,255,255,0.15)", color: "white", height: 22, fontSize: "0.68rem" }} />
+                                            <Chip label={t("call_cam_off_short", "Cam Off")} size="small" sx={{ bgcolor: "rgba(255,255,255,0.15)", color: "white", height: 22, fontSize: "0.68rem" }} />
                                         )}
                                     </Stack>
                                 </Stack>
@@ -1651,17 +1695,17 @@ export const Calling: React.FC<{
 
                                             <Stack direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
                                                 {peer.audioMuted && (
-                                                    <Chip icon={<MicOffIcon sx={{ fontSize: 13, color: "white !important" }} />} label="Muted" size="small" sx={{ bgcolor: "#d32f2f", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
+                                                    <Chip icon={<MicOffIcon sx={{ fontSize: 13, color: "white !important" }} />} label={t("call_muted_badge", "Muted")} size="small" sx={{ bgcolor: "#d32f2f", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
                                                 )}
                                                 {!peer.videoEnabled && (
-                                                    <Chip label="Cam Off" size="small" sx={{ bgcolor: "rgba(255,255,255,0.15)", color: "white", height: 22, fontSize: "0.68rem" }} />
+                                                    <Chip label={t("call_cam_off_short", "Cam Off")} size="small" sx={{ bgcolor: "rgba(255,255,255,0.15)", color: "white", height: 22, fontSize: "0.68rem" }} />
                                                 )}
                                             </Stack>
                                         </Stack>
 
                                         {isOfficer && (
                                             <Stack direction="row" spacing={1} sx={{ pt: 0.5, borderTop: "1px solid rgba(255,255,255,0.08)", justifyContent: "flex-end" }}>
-                                                <Tooltip title={peer.audioMuted ? "Member already Muted" : "Mute Member Mic"}>
+                                                <Tooltip title={peer.audioMuted ? t("call_muted_badge", "Muted") : t("call_mute_mic_btn", "Mute Mic")}>
                                                     <span>
                                                         <Button
                                                             size="small"
@@ -1672,12 +1716,12 @@ export const Calling: React.FC<{
                                                             startIcon={peer.audioMuted ? <MicOffIcon /> : <VolumeOffIcon />}
                                                             sx={{ fontSize: "0.72rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
                                                         >
-                                                            {peer.audioMuted ? "Muted" : "Mute Mic"}
+                                                            {peer.audioMuted ? t("call_muted_badge", "Muted") : t("call_mute_mic_btn", "Mute Mic")}
                                                         </Button>
                                                     </span>
                                                 </Tooltip>
 
-                                                <Tooltip title={peer.videoEnabled ? "Turn Off Member Camera" : "Camera already Off"}>
+                                                <Tooltip title={t("call_stop_cam_btn", "Stop Cam")}>
                                                     <span>
                                                         <Button
                                                             size="small"
@@ -1688,12 +1732,12 @@ export const Calling: React.FC<{
                                                             startIcon={<VideocamOffIcon />}
                                                             sx={{ fontSize: "0.72rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
                                                         >
-                                                            Stop Cam
+                                                            {t("call_stop_cam_btn", "Stop Cam")}
                                                         </Button>
                                                     </span>
                                                 </Tooltip>
 
-                                                <Tooltip title="Remove Member from Meeting">
+                                                <Tooltip title={t("call_kick_btn", "Kick")}>
                                                     <Button
                                                         size="small"
                                                         variant="contained"
@@ -1702,7 +1746,7 @@ export const Calling: React.FC<{
                                                         startIcon={<PersonRemoveIcon />}
                                                         sx={{ fontSize: "0.72rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
                                                     >
-                                                        Kick
+                                                        {t("call_kick_btn", "Kick")}
                                                     </Button>
                                                 </Tooltip>
                                             </Stack>
@@ -1717,10 +1761,10 @@ export const Calling: React.FC<{
                                 <Divider sx={{ my: 1.5, borderColor: "rgba(255,255,255,0.15)" }} />
                                 <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.2 }}>
                                     <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "rgba(255,255,255,0.85)" }}>
-                                        Invite / Ring Club Member:
+                                        {t("call_invite_ring_heading", "Invite / Ring Club Member:")}
                                     </Typography>
                                     <Chip
-                                        label={`${absentMembersList.length} Not In Call`}
+                                        label={`${absentMembersList.length} ${t("call_not_in_call", "Not In Call")}`}
                                         size="small"
                                         sx={{ bgcolor: "rgba(255,255,255,0.12)", color: "white", fontSize: "0.7rem", height: 20 }}
                                     />
@@ -1730,7 +1774,7 @@ export const Calling: React.FC<{
                                     {absentMembersList.length === 0 ? (
                                         <Box sx={{ p: 2, textAlign: "center", bgcolor: "rgba(46, 125, 50, 0.15)", borderRadius: 2 }}>
                                             <Typography variant="caption" sx={{ color: "#81C784", fontWeight: 800 }}>
-                                                🎉 All club members have joined the meeting!
+                                                🎉 {t("call_all_joined", "All club members have joined the meeting!")}
                                             </Typography>
                                         </Box>
                                     ) : (
@@ -1761,7 +1805,7 @@ export const Calling: React.FC<{
                                                                 py: 0.3,
                                                             }}
                                                         >
-                                                            {isRinging ? "Ringing…" : "Ring"}
+                                                            {isRinging ? t("call_ringing_badge", "Ringing…") : t("call_ring_btn", "Ring")}
                                                         </Button>
                                                     }
                                                     sx={{
@@ -1794,8 +1838,12 @@ export const Calling: React.FC<{
         <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", p: 2, background: "linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%)" }}>
             <Paper elevation={8} sx={{ p: { xs: 3, sm: 5 }, width: "100%", maxWidth: 460, borderRadius: 4, textAlign: "center", background: "rgba(255,255,255,0.05)", backdropFilter: "blur(20px)", border: "1px solid rgba(255,255,255,0.12)" }}>
                 <VideoCallIcon sx={{ fontSize: 68, color: "primary.light", mb: 1 }} />
-                <Typography variant="h5" sx={{ fontWeight: 900, color: "white", mb: 0.5 }}>Club Live Conference</Typography>
-                <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.6)", mb: 3.5 }}>Join or start official video & audio meetings</Typography>
+                <Typography variant="h5" sx={{ fontWeight: 900, color: "white", mb: 0.5 }}>
+                    {t("call_lobby_title", "Club Live Conference")}
+                </Typography>
+                <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.6)", mb: 3.5 }}>
+                    {t("call_lobby_subtitle", "Join or start official video & audio meetings")}
+                </Typography>
 
                 {permError && (
                     <Alert severity="warning" sx={{ mb: 2, textAlign: "left", borderRadius: 2 }}>{permError}</Alert>
@@ -1819,8 +1867,10 @@ export const Calling: React.FC<{
                             }}
                         >
                             {activeCallInfo.meeting_title
-                                ? `Join "${activeCallInfo.meeting_title}" (${activeCallInfo.participant_count} Online)`
-                                : `Join Active Club ${activeCallInfo.call_type === "audio" ? "Audio" : "Video"} Meeting (${activeCallInfo.participant_count} Online)`}
+                                ? `${t("join_live_room", "Join")} "${activeCallInfo.meeting_title}" (${activeCallInfo.participant_count} ${t("call_online_badge", "Online")})`
+                                : activeCallInfo.call_type === "audio"
+                                    ? `${t("call_join_active_audio", "Join Active Club Audio Meeting")} (${activeCallInfo.participant_count} ${t("call_online_badge", "Online")})`
+                                    : `${t("call_join_active_video", "Join Active Club Video Meeting")} (${activeCallInfo.participant_count} ${t("call_online_badge", "Online")})`}
                         </Button>
                     )}
 
@@ -1840,7 +1890,7 @@ export const Calling: React.FC<{
                                     border: "1px solid rgba(242, 169, 0, 0.4)",
                                 }}
                             >
-                                {starting ? "Starting…" : "Start Club-Wide Video Conference"}
+                                {starting ? t("call_starting", "Starting…") : t("call_start_club_video", "Start Club-Wide Video Conference")}
                             </Button>
 
                             <Button
@@ -1857,7 +1907,7 @@ export const Calling: React.FC<{
                                     "&:hover": { bgcolor: "#1B5E20" },
                                 }}
                             >
-                                {starting ? "Starting…" : "Start Club-Wide Audio Meeting"}
+                                {starting ? t("call_starting", "Starting…") : t("call_start_club_audio", "Start Club-Wide Audio Meeting")}
                             </Button>
                         </Stack>
                     ) : (
@@ -1872,7 +1922,10 @@ export const Calling: React.FC<{
                                     border: "1px solid rgba(33,150,243,0.3)",
                                 }}
                             >
-                                No live club meeting is currently active. Club-wide meetings are hosted by Officers.
+                                {t(
+                                    "call_no_active_club_meeting",
+                                    "No live club meeting is currently active. Club-wide meetings are hosted by Officers."
+                                )}
                             </Alert>
                         )
                     )}
@@ -1896,7 +1949,7 @@ export const Calling: React.FC<{
                             "&:hover": { bgcolor: "#d99800" },
                         }}
                     >
-                        Call Selected Members (Group)
+                        {t("call_selected_members_btn", "Call Selected Members (Group)")}
                     </Button>
 
                     <Button
@@ -1913,7 +1966,7 @@ export const Calling: React.FC<{
                             borderColor: "rgba(255,255,255,0.35)",
                         }}
                     >
-                        Call a Member (1-on-1)
+                        {t("call_one_on_one_btn", "Call a Member (1-on-1)")}
                     </Button>
 
                     <Button
@@ -1921,17 +1974,19 @@ export const Calling: React.FC<{
                         onClick={onBack}
                         sx={{ color: "rgba(255,255,255,0.6)", fontWeight: 700 }}
                     >
-                        Back to Dashboard
+                        {t("back_to_dashboard", "Back to Dashboard")}
                     </Button>
                 </Stack>
             </Paper>
 
             {/* 1-on-1 Direct Call Modal */}
             <Dialog open={membersOpen} onClose={() => setMembersOpen(false)} maxWidth="xs" fullWidth>
-                <DialogTitle sx={{ fontWeight: 800 }}>📞 Call a Member</DialogTitle>
+                <DialogTitle sx={{ fontWeight: 800 }}>📞 {t("call_member_modal_title", "Call a Member")}</DialogTitle>
                 <DialogContent>
                     {members.filter((m) => m.id !== user?.user_id).length === 0 ? (
-                        <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>No other members available</Typography>
+                        <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
+                            {t("call_no_other_members", "No other members available")}
+                        </Typography>
                     ) : (
                         <List disablePadding>
                             {members
@@ -1941,12 +1996,12 @@ export const Calling: React.FC<{
                                         key={m.id}
                                         secondaryAction={
                                             <Stack direction="row" spacing={1}>
-                                                <Tooltip title="Audio Call">
+                                                <Tooltip title={t("call_audio_tooltip", "Audio Call")}>
                                                     <IconButton color="success" onClick={() => startDirectCall(m, "audio")}>
                                                         <PhoneIcon />
                                                     </IconButton>
                                                 </Tooltip>
-                                                <Tooltip title="Video Call">
+                                                <Tooltip title={t("call_video_tooltip", "Video Call")}>
                                                     <IconButton color="primary" onClick={() => startDirectCall(m, "video")}>
                                                         <VideoCallIcon />
                                                     </IconButton>
@@ -1973,31 +2028,34 @@ export const Calling: React.FC<{
                 sx={{ "& .MuiDialog-paper": { m: { xs: 1.5, sm: 2 }, borderRadius: 3.5 } }}
             >
                 <DialogTitle sx={{ fontWeight: 800 }}>
-                    👥 Call Selected Members
+                    👥 {t("call_selected_modal_title", "Call Selected Members")}
                 </DialogTitle>
                 <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
                     <Stack spacing={2} sx={{ mt: 0.5 }}>
                         <TextField
                             fullWidth
                             size="small"
-                            label="Call / Meeting Title (Optional)"
+                            label={t("call_meeting_title_label", "Call / Meeting Title (Optional)")}
                             value={groupCallTitle}
                             onChange={(e) => setGroupCallTitle(e.target.value)}
-                            placeholder="e.g. Charity Committee Sync"
+                            placeholder={t("call_meeting_title_placeholder", "e.g. Charity Committee Sync")}
                         />
 
                         <MemberPickerBox
                             selectedIds={selectedGroupMemberIds}
                             onChange={setSelectedGroupMemberIds}
                             membersOverride={members}
-                            title="Choose Members to Invite"
-                            helperText="Only the selected members will receive the call notification."
+                            title={t("call_choose_members_title", "Choose Members to Invite")}
+                            helperText={t(
+                                "call_selected_members_only_hint",
+                                "Only the selected members will receive the call notification."
+                            )}
                         />
                     </Stack>
                 </DialogContent>
                 <DialogActions sx={{ p: 2.5, gap: 1, flexWrap: "wrap" }}>
                     <Button onClick={() => setGroupPickerOpen(false)} sx={{ minHeight: 44 }}>
-                        Cancel
+                        {t("cancel_btn", "Cancel")}
                     </Button>
                     <Button
                         variant="outlined"
@@ -2007,7 +2065,7 @@ export const Calling: React.FC<{
                         onClick={() => startSelectedGroupConference("audio")}
                         sx={{ fontWeight: 800, minHeight: 44 }}
                     >
-                        Audio Call ({selectedGroupMemberIds.length})
+                        {t("call_audio_tooltip", "Audio Call")} ({selectedGroupMemberIds.length})
                     </Button>
                     <Button
                         variant="contained"
@@ -2017,7 +2075,7 @@ export const Calling: React.FC<{
                         onClick={() => startSelectedGroupConference("video")}
                         sx={{ fontWeight: 800, minHeight: 44 }}
                     >
-                        Video Call ({selectedGroupMemberIds.length})
+                        {t("call_video_tooltip", "Video Call")} ({selectedGroupMemberIds.length})
                     </Button>
                 </DialogActions>
             </Dialog>

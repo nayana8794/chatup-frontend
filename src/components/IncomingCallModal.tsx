@@ -15,6 +15,7 @@ import CallIcon from "@mui/icons-material/Call";
 import CallEndIcon from "@mui/icons-material/CallEnd";
 import VideoCallIcon from "@mui/icons-material/VideoCall";
 import PhoneInTalkIcon from "@mui/icons-material/PhoneInTalk";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
 import { startRingtone, stopRingtone } from "../utils/sound";
@@ -31,6 +32,7 @@ const handledCallRooms = new Set<string>();
 export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callType?: "video" | "audio") => void }> = ({
     onAcceptCall,
 }) => {
+    const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
     const [callData, setCallData] = useState<{
@@ -54,7 +56,6 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
         setCallData(null);
     }, []);
 
-    // Periodic validation to automatically close ghost window if Host terminates call
     useEffect(() => {
         if (!callData) return;
         const interval = setInterval(async () => {
@@ -97,7 +98,6 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                 lastEvent.is_selected_group && targetUserIds.includes(currentUserId)
             );
 
-            // Drop event immediately if direct or selected-group call does not include current user
             if (lastEvent.is_direct && lastEvent.target_user_id && !isTargetedDirect) {
                 return;
             }
@@ -111,7 +111,6 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                 return;
             }
 
-            // Verify with backend before popping modal to prevent ghost windows
             apiClient
                 .get<{ is_active: boolean }>(`/calling/room-status?room_id=${encodeURIComponent(roomId)}`)
                 .then((res) => {
@@ -177,6 +176,28 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
 
     const isAudioCall = callData.call_type === "audio";
 
+    const badgeText = callData.meeting_title
+        ? callData.meeting_title
+        : callData.is_selected_group
+            ? isAudioCall
+                ? t("inc_selected_group_audio", "Selected Group Audio Call")
+                : t("inc_selected_group_video", "Selected Group Video Call")
+            : isAudioCall
+                ? t("inc_live_audio", "Live Audio Meeting")
+                : t("inc_live_video", "Live Video Meeting");
+
+    const descText = callData.is_direct
+        ? isAudioCall
+            ? t("inc_desc_direct_audio", "Incoming direct audio call. Tap accept to answer.")
+            : t("inc_desc_direct_video", "Incoming direct video call. Tap accept to answer.")
+        : callData.is_selected_group
+            ? isAudioCall
+                ? t("inc_desc_group_audio", "You were invited to a private group audio call. Tap join to enter.")
+                : t("inc_desc_group_video", "You were invited to a private group video call. Tap join to enter.")
+            : isAudioCall
+                ? t("inc_desc_club_audio", "Incoming group audio meeting invitation. Tap accept to join.")
+                : t("inc_desc_club_video", "Incoming group video meeting invitation. Tap accept to join.");
+
     return (
         <Dialog
             open={Boolean(callData)}
@@ -209,15 +230,7 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                         <VideoCallIcon sx={{ color: "#F2A900", fontSize: 20 }} />
                     )}
                     <Typography variant="caption" sx={{ fontWeight: 900, color: "#F2A900", letterSpacing: 1.2, textTransform: "uppercase" }}>
-                        {callData.meeting_title
-                            ? callData.meeting_title
-                            : callData.is_selected_group
-                                ? isAudioCall
-                                    ? "Selected Group Audio Call"
-                                    : "Selected Group Video Call"
-                                : isAudioCall
-                                    ? "Live Audio Meeting"
-                                    : "Live Video Meeting"}
+                        {badgeText}
                     </Typography>
                 </Box>
 
@@ -259,17 +272,7 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                 />
 
                 <Typography variant="body2" sx={{ color: "rgba(255, 255, 255, 0.75)", mb: 4, px: 1, lineHeight: 1.5 }}>
-                    {callData.is_direct
-                        ? isAudioCall
-                            ? "Incoming direct audio call. Tap accept to answer."
-                            : "Incoming direct video call. Tap accept to answer."
-                        : callData.is_selected_group
-                            ? isAudioCall
-                                ? "You were invited to a private group audio call. Tap join to enter."
-                                : "You were invited to a private group video call. Tap join to enter."
-                            : isAudioCall
-                                ? "Incoming group audio meeting invitation. Tap accept to join."
-                                : "Incoming group video meeting invitation. Tap accept to join."}
+                    {descText}
                 </Typography>
 
                 <Stack direction="row" spacing={2.5} sx={{ justifyContent: "center" }}>
@@ -289,7 +292,7 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                             "&:hover": { bgcolor: "#b71c1c" },
                         }}
                     >
-                        Decline
+                        {t("inc_decline_btn", "Decline")}
                     </Button>
 
                     <Button
@@ -308,7 +311,7 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                             "&:hover": { bgcolor: "#1b5e20" },
                         }}
                     >
-                        Join Call
+                        {t("inc_join_btn", "Join Call")}
                     </Button>
                 </Stack>
             </DialogContent>
