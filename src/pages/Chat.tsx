@@ -623,6 +623,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                             : "Direct 1-on-1 Conversation"}
                                 </Typography>
                             </Box>
+
+                            {/* Mobile / Clean 3-Dots Menu trigger for active message if needed */}
                         </Box>
 
                         {/* Messages List Area */}
@@ -720,28 +722,28 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                 <Box
                                                     sx={{
                                                         position: "relative",
-                                                        maxWidth: { xs: "90%", sm: "70%" },
+                                                        maxWidth: { xs: "92%", sm: "70%" },
                                                     }}
                                                 >
-                                                    {/* Floating Quick Action Bar */}
+                                                    {/* Floating Quick Action Bar (Hidden on mobile by default, shown on desktop hover) */}
                                                     {!isMsgDeleted && (
                                                         <Paper
                                                             elevation={4}
                                                             className="chat-hover-bar"
                                                             sx={{
                                                                 position: "absolute",
-                                                                top: -22,
+                                                                top: -24,
                                                                 right: isMine ? 0 : "auto",
                                                                 left: isMine ? "auto" : 0,
                                                                 zIndex: 10,
-                                                                opacity: { xs: 1, sm: 0 },
-                                                                pointerEvents: { xs: "auto", sm: "none" },
+                                                                opacity: { xs: 0, md: 0 },
+                                                                pointerEvents: { xs: "none", md: "none" },
                                                                 transition: "opacity 0.15s ease",
                                                                 bgcolor: "background.paper",
                                                                 borderRadius: 6,
                                                                 px: 0.8,
                                                                 py: 0.3,
-                                                                display: "flex",
+                                                                display: { xs: "none", md: "flex" },
                                                                 alignItems: "center",
                                                                 gap: 0.3,
                                                                 border: "1px solid",
@@ -779,9 +781,15 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                         </Paper>
                                                     )}
 
-                                                    {/* Message Bubble */}
+                                                    {/* Message Bubble (Tap on mobile opens Action Menu) */}
                                                     <Paper
                                                         elevation={1}
+                                                        onClick={() => {
+                                                            if (isMobile && !isMsgDeleted) {
+                                                                setSelectedMsgForAction(msg);
+                                                                // Open actions menu on bubble tap for mobile
+                                                            }
+                                                        }}
                                                         sx={{
                                                             p: { xs: 1.5, sm: 2 },
                                                             borderRadius: isMine ? "20px 20px 4px 20px" : "20px 20px 20px 4px",
@@ -799,8 +807,26 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                     : "text.primary",
                                                             border: "1px solid",
                                                             borderColor: isMsgDeleted || isMine ? "transparent" : "divider",
+                                                            cursor: isMobile && !isMsgDeleted ? "pointer" : "default",
                                                         }}
                                                     >
+                                                        {/* Mobile 3-dots button inside bubble for quick tap */}
+                                                        {isMobile && !isMsgDeleted && (
+                                                            <Box sx={{ display: "flex", justifyContent: "flex-end", mb: -1 }}>
+                                                                <IconButton
+                                                                    size="small"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setSelectedMsgForAction(msg);
+                                                                        setActionAnchorEl(e.currentTarget);
+                                                                    }}
+                                                                    sx={{ color: isMine ? "rgba(255,255,255,0.7)" : "text.secondary", p: 0.3 }}
+                                                                >
+                                                                    <MoreVertIcon sx={{ fontSize: 16 }} />
+                                                                </IconButton>
+                                                            </Box>
+                                                        )}
+
                                                         {isMsgDeleted ? (
                                                             <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, fontStyle: "italic" }}>
                                                                 <BlockIcon fontSize="small" color="disabled" />
@@ -945,15 +971,34 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 )}
             </Paper>
 
-            {/* Message Action Menu (Edit / Delete) */}
+            {/* Message Action Menu (Quick Emoji Reactions + Edit + Delete for Mobile/Desktop) */}
             <Menu
                 anchorEl={actionAnchorEl}
                 open={Boolean(actionAnchorEl)}
                 onClose={() => setActionAnchorEl(null)}
+                sx={{ "& .MuiMenu-paper": { borderRadius: 3, p: 1 } }}
             >
+                {/* Quick Emoji Row inside Menu for Mobile Convenience */}
+                <Box sx={{ display: "flex", gap: 0.5, px: 1, py: 0.5, borderBottom: "1px solid", borderColor: "divider", mb: 0.5 }}>
+                    {QUICK_EMOJIS.map((emoji) => (
+                        <IconButton
+                            key={emoji}
+                            size="small"
+                            onClick={() => {
+                                if (selectedMsgForAction) {
+                                    handleToggleReaction(selectedMsgForAction.id, emoji);
+                                }
+                            }}
+                            sx={{ fontSize: "1.25rem", p: 0.6 }}
+                        >
+                            {emoji}
+                        </IconButton>
+                    ))}
+                </Box>
+
                 {selectedMsgForAction &&
                     String(selectedMsgForAction.sender_id).toLowerCase() === currentUserIdStr && (
-                        <MenuItem onClick={handleOpenEditModal} sx={{ gap: 1.2, fontWeight: 700 }}>
+                        <MenuItem onClick={handleOpenEditModal} sx={{ gap: 1.2, fontWeight: 700, borderRadius: 2 }}>
                             <EditIcon fontSize="small" color="primary" />
                             {t("chat_edit_action", "Edit Message")}
                         </MenuItem>
@@ -961,7 +1006,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
                 {selectedMsgForAction &&
                     (String(selectedMsgForAction.sender_id).toLowerCase() === currentUserIdStr || isModerator) && (
-                        <MenuItem onClick={handleDeleteMessage} sx={{ gap: 1.2, fontWeight: 700, color: "error.main" }}>
+                        <MenuItem onClick={handleDeleteMessage} sx={{ gap: 1.2, fontWeight: 700, color: "error.main", borderRadius: 2 }}>
                             <DeleteIcon fontSize="small" />
                             {t("chat_delete_action", "Delete Message")}
                         </MenuItem>
