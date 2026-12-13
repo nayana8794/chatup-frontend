@@ -808,5 +808,15 @@
     "cal_add_to_google": "Lägg till i Chatup Kalender",
     "cal_cannot_move_to_past": "Evenemang och möten kan inte flyttas till ett passerat datum eller klockslag.",
     "calendar_confirm_delete_finished": "Detta evenemang eller möte har redan avslutats. Vill du som behörig funktionär ta bort denna post permanent?",
-    "calendar_confirm_delete_future": "Är du säker på att du vill ta bort detta planerade framtida objekt?"
+    "calendar_confirm_delete_future": "Är du säker på att du vill ta bort detta planerade framtida objekt?",
+    "call_select_members_label": "Välj medlemmar",
+    "call_selected_count": "Valda",
+    "call_select_all": "Alla",
+    "call_clear_selection": "Rensa",
+    "call_search_members": "Sök medlem efter namn eller roll...",
+    "call_no_members_match": "Inga medlemmar hittades.",
+    "cal_call_selected_members_toggle": "Välj specifika medlemmar att ringa / bjuda in",
+    "cal_selected_members_hint": "Endast valda medlemmar rings upp när mötets videosamtal startar.",
+    "cal_selected_members_badge": "Valda medlemmar inbjudna",
+    "cal_call_selected_btn": "Starta videosamtal"
 }

@@ -807,5 +807,15 @@
     "cal_add_to_google": "Lisää Chatup-kalenteriin",
     "cal_cannot_move_to_past": "Tapahtumia ja kokouksia ei voi siirtää menneisyyteen.",
     "calendar_confirm_delete_finished": "Tämä tapahtuma tai kokous on jo päättynyt. Haluatko valtuutettuna virkailijana poistaa tämän merkinnän pysyvästi?",
-    "calendar_confirm_delete_future": "Haluatko varmasti poistaa tämän tulevan merkinnän?"
+    "calendar_confirm_delete_future": "Haluatko varmasti poistaa tämän tulevan merkinnän?",
+    "call_select_members_label": "Valitse jäsenet",
+    "call_selected_count": "Valittu",
+    "call_select_all": "Kaikki",
+    "call_clear_selection": "Tyhjennä",
+    "call_search_members": "Hae jäsentä nimellä tai roolilla...",
+    "call_no_members_match": "Jäseniä ei löytynyt.",
+    "cal_call_selected_members_toggle": "Valitse kutsuttavat / soitettavat jäsenet",
+    "cal_selected_members_hint": "Vain valituille jäsenille soitetaan, kun kokouksen videopuhelu aloitetaan.",
+    "cal_selected_members_badge": "Valittua jäsentä kutsuttu",
+    "cal_call_selected_btn": "Aloita videopuhelu"
 }

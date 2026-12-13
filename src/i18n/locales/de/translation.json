@@ -791,5 +791,15 @@
     "cal_add_to_google": "Zu Chatup Kalender hinzufügen",
     "cal_cannot_move_to_past": "Termine und Treffen können nicht in die Vergangenheit verschoben werden.",
     "calendar_confirm_delete_finished": "Diese Veranstaltung bzw. dieses Treffen ist bereits beendet. Möchten Sie diesen Eintrag als autorisiertes Vorstandsmitglied dauerhaft löschen?",
-    "calendar_confirm_delete_future": "Möchten Sie diesen geplanten zukünftigen Termin wirklich löschen?"
+    "calendar_confirm_delete_future": "Möchten Sie diesen geplanten zukünftigen Termin wirklich löschen?",
+    "call_select_members_label": "Mitglieder auswählen",
+    "call_selected_count": "Ausgewählt",
+    "call_select_all": "Alle",
+    "call_clear_selection": "Löschen",
+    "call_search_members": "Mitglied nach Name oder Rolle suchen...",
+    "call_no_members_match": "Keine Mitglieder gefunden.",
+    "cal_call_selected_members_toggle": "Bestimmte Mitglieder zum Anrufen / Einladen auswählen",
+    "cal_selected_members_hint": "Nur ausgewählte Mitglieder werden angerufen, wenn der Videoanruf des Treffens gestartet wird.",
+    "cal_selected_members_badge": "Ausgewählte Mitglieder eingeladen",
+    "cal_call_selected_btn": "Videoanruf starten"
 }

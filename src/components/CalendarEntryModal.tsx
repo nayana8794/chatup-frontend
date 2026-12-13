@@ -27,6 +27,7 @@ import RepeatIcon from "@mui/icons-material/Repeat";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import VideoCallIcon from "@mui/icons-material/VideoCall";
 import LockIcon from "@mui/icons-material/Lock";
+import GroupsIcon from "@mui/icons-material/Groups";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import apiClient from "../api/client";
@@ -41,6 +42,7 @@ import {
     toLocalDateInput,
     toLocalDatetimeInput,
 } from "../utils/calendarUtils";
+import { MemberPickerBox } from "./MemberPickerBox";
 
 interface CalendarEntryModalProps {
     open: boolean;
@@ -90,6 +92,8 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
     const [recurrenceUntil, setRecurrenceUntil] = useState("");
     const [reminderMinutes, setReminderMinutes] = useState<number>(30);
     const [status, setStatus] = useState<CalendarEntryStatus>("CONFIRMED");
+    const [selectedAttendeeIds, setSelectedAttendeeIds] = useState<string[]>([]);
+    const [restrictToSelectedMembers, setRestrictToSelectedMembers] = useState(false);
 
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -134,6 +138,10 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
                     : -1
             );
             setStatus((editingItem.status as CalendarEntryStatus) || "CONFIRMED");
+
+            const savedAttendees = editingItem.attendee_user_ids || [];
+            setSelectedAttendeeIds(savedAttendees);
+            setRestrictToSelectedMembers(savedAttendees.length > 0);
         } else {
             const baseStart = initialStartDate ? new Date(initialStartDate) : new Date();
             if (!initialStartDate) {
@@ -163,6 +171,8 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
             setRecurrenceUntil("");
             setReminderMinutes(30);
             setStatus("CONFIRMED");
+            setSelectedAttendeeIds([]);
+            setRestrictToSelectedMembers(false);
         }
     }, [open, editingItem, initialStartDate, initialAllDay, isManager]);
 
@@ -201,6 +211,7 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
                     ? new Date(`${recurrenceUntil}T23:59:59`).toISOString()
                     : null;
 
+            const effectiveVisibility = isManager ? visibility : "PRIVATE";
             const payload = {
                 title: title.trim(),
                 description: description.trim() || null,
@@ -213,10 +224,14 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
                 meeting_link: isOnline && !useBuiltinVideo ? meetingLink.trim() || null : null,
                 use_builtin_video: useBuiltinVideo,
                 color_hex: colorHex,
-                visibility: isManager ? visibility : "PRIVATE",
+                visibility: effectiveVisibility,
                 recurrence_rule: recurrenceRule,
                 recurrence_until: untilIso,
                 reminders_minutes: reminderMinutes >= 0 ? [reminderMinutes] : [],
+                attendee_user_ids:
+                    effectiveVisibility !== "PRIVATE" && restrictToSelectedMembers
+                        ? selectedAttendeeIds
+                        : [],
                 status,
             };
 
@@ -237,7 +252,9 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
 
     const handleDelete = async () => {
         if (!editingItem || editingItem.source_type !== "PLANNED_MEETING") return;
-        const isFinished = (editingItem.end_time ? parseUtcDate(editingItem.end_time) : parseUtcDate(editingItem.start_time)) <= new Date();
+        const isFinished =
+            (editingItem.end_time ? parseUtcDate(editingItem.end_time) : parseUtcDate(editingItem.start_time)) <=
+            new Date();
         const confirmMsg = isFinished
             ? t(
                 "calendar_confirm_delete_finished",
@@ -407,7 +424,7 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
 
                         <Divider />
 
-                        {/* Video & Location */}
+                        {/* Video & Selected Members Controls */}
                         <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
                             <FormControlLabel
                                 control={
@@ -443,6 +460,43 @@ export const CalendarEntryModal: React.FC<CalendarEntryModalProps> = ({
                                 />
                             )}
                         </Stack>
+
+                        {isManager && visibility !== "PRIVATE" && (
+                            <Box>
+                                <FormControlLabel
+                                    control={
+                                        <Checkbox
+                                            checked={restrictToSelectedMembers}
+                                            onChange={(e) => setRestrictToSelectedMembers(e.target.checked)}
+                                            color="secondary"
+                                        />
+                                    }
+                                    label={
+                                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
+                                            <GroupsIcon fontSize="small" color="secondary" />
+                                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                                {t("cal_call_selected_members_toggle", "Select Specific Members to Call / Invite")}
+                                            </Typography>
+                                        </Box>
+                                    }
+                                />
+
+                                {restrictToSelectedMembers && (
+                                    <Box sx={{ mt: 1 }}>
+                                        <MemberPickerBox
+                                            selectedIds={selectedAttendeeIds}
+                                            onChange={setSelectedAttendeeIds}
+                                            title={t("call_select_members_label", "Select Members")}
+                                            helperText={t(
+                                                "cal_selected_members_hint",
+                                                "Only selected members will be called when starting the meeting video call."
+                                            )}
+                                            maxHeight={200}
+                                        />
+                                    </Box>
+                                )}
+                            </Box>
+                        )}
 
                         {isOnline && !useBuiltinVideo && (
                             <TextField

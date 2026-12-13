@@ -59,8 +59,6 @@ export interface CalendarUnifiedItem {
     recurrence_until?: string | null;
     recurrence_count?: number | null;
     is_recurring_instance: boolean;
-    reminders_minutes: number[];
-    status: string;
     organizer_name?: string | null;
 
     // Event-specific RSVP & Duty Shifts
@@ -85,6 +83,11 @@ export interface CalendarUnifiedItem {
     can_edit: boolean;
     can_move: boolean;
     can_delete: boolean;
+
+    // attendees
+    reminders_minutes: number[];
+    attendee_user_ids?: string[];
+    status: string;
 }
 
 export interface CalendarColorOption {

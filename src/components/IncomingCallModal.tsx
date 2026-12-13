@@ -40,6 +40,8 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
         caller_role: string;
         call_type: "video" | "audio";
         is_direct?: boolean;
+        is_selected_group?: boolean;
+        meeting_title?: string | null;
     } | null>(null);
 
     const callDataRef = useRef(callData);
@@ -83,18 +85,29 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                 return;
             }
 
-            const isTargetedToMe = Boolean(
+            const isTargetedDirect = Boolean(
                 lastEvent.target_user_id &&
                 String(lastEvent.target_user_id).toLowerCase() === currentUserId
             );
 
-            if (isTargetedToMe) {
-                handledCallRooms.delete(roomId);
-            } else if (handledCallRooms.has(roomId)) {
+            const targetUserIds: string[] = Array.isArray(lastEvent.target_user_ids)
+                ? lastEvent.target_user_ids.map((id: any) => String(id).toLowerCase())
+                : [];
+            const isTargetedInGroup = Boolean(
+                lastEvent.is_selected_group && targetUserIds.includes(currentUserId)
+            );
+
+            // Drop event immediately if direct or selected-group call does not include current user
+            if (lastEvent.is_direct && lastEvent.target_user_id && !isTargetedDirect) {
+                return;
+            }
+            if (lastEvent.is_selected_group && !isTargetedInGroup) {
                 return;
             }
 
-            if (lastEvent.is_direct && lastEvent.target_user_id && !isTargetedToMe) {
+            if (isTargetedDirect || isTargetedInGroup) {
+                handledCallRooms.delete(roomId);
+            } else if (handledCallRooms.has(roomId)) {
                 return;
             }
 
@@ -103,7 +116,7 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                 .get<{ is_active: boolean }>(`/calling/room-status?room_id=${encodeURIComponent(roomId)}`)
                 .then((res) => {
                     if (!res.data.is_active) {
-                        return; // Call is already ended by Host, drop modal immediately!
+                        return;
                     }
 
                     const incomingType =
@@ -115,7 +128,9 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                         caller_name: lastEvent.caller_name || "Club Member",
                         caller_role: lastEvent.caller_role || "MEMBER",
                         call_type: incomingType,
-                        is_direct: lastEvent.is_direct,
+                        is_direct: Boolean(lastEvent.is_direct),
+                        is_selected_group: Boolean(lastEvent.is_selected_group),
+                        meeting_title: lastEvent.meeting_title || null,
                     });
 
                     startRingtone();
@@ -194,7 +209,15 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                         <VideoCallIcon sx={{ color: "#F2A900", fontSize: 20 }} />
                     )}
                     <Typography variant="caption" sx={{ fontWeight: 900, color: "#F2A900", letterSpacing: 1.2, textTransform: "uppercase" }}>
-                        {isAudioCall ? "Live Audio Meeting" : "Live Video Meeting"}
+                        {callData.meeting_title
+                            ? callData.meeting_title
+                            : callData.is_selected_group
+                                ? isAudioCall
+                                    ? "Selected Group Audio Call"
+                                    : "Selected Group Video Call"
+                                : isAudioCall
+                                    ? "Live Audio Meeting"
+                                    : "Live Video Meeting"}
                     </Typography>
                 </Box>
 
@@ -236,9 +259,17 @@ export const IncomingCallModal: React.FC<{ onAcceptCall: (roomId: string, callTy
                 />
 
                 <Typography variant="body2" sx={{ color: "rgba(255, 255, 255, 0.75)", mb: 4, px: 1, lineHeight: 1.5 }}>
-                    {isAudioCall
-                        ? "Incoming group audio meeting invitation. Tap accept to join."
-                        : "Incoming group video meeting invitation. Tap accept to join."}
+                    {callData.is_direct
+                        ? isAudioCall
+                            ? "Incoming direct audio call. Tap accept to answer."
+                            : "Incoming direct video call. Tap accept to answer."
+                        : callData.is_selected_group
+                            ? isAudioCall
+                                ? "You were invited to a private group audio call. Tap join to enter."
+                                : "You were invited to a private group video call. Tap join to enter."
+                            : isAudioCall
+                                ? "Incoming group audio meeting invitation. Tap accept to join."
+                                : "Incoming group video meeting invitation. Tap accept to join."}
                 </Typography>
 
                 <Stack direction="row" spacing={2.5} sx={{ justifyContent: "center" }}>

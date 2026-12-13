@@ -806,5 +806,15 @@
     "cal_add_to_google": "Add to Chatup Calendar",
     "cal_cannot_move_to_past": "Events and meetings cannot be moved to a past date or time.",
     "calendar_confirm_delete_finished": "This event/meeting has already finished. As an authorized officer, do you want to permanently delete this record?",
-    "calendar_confirm_delete_future": "Are you sure you want to delete this planned future item?"
+    "calendar_confirm_delete_future": "Are you sure you want to delete this planned future item?",
+    "call_select_members_label": "Select Members",
+    "call_selected_count": "Selected",
+    "call_select_all": "All",
+    "call_clear_selection": "Clear",
+    "call_search_members": "Search member by name or role...",
+    "call_no_members_match": "No members found.",
+    "cal_call_selected_members_toggle": "Select Specific Members to Call / Invite",
+    "cal_selected_members_hint": "Only selected members will be called when starting the meeting video call.",
+    "cal_selected_members_badge": "Selected Members Invited",
+    "cal_call_selected_btn": "Start Video Call"
 }

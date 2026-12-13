@@ -109,6 +109,8 @@ interface ActiveCallInfo {
     caller_name?: string;
     participant_count?: number;
     call_type: "video" | "audio";
+    is_selected_group?: boolean;
+    meeting_title?: string;
 }
 
 const parseEventDate = (dateStr: string) => {
@@ -163,6 +165,7 @@ export const Dashboard: React.FC = () => {
 
     const [callingRoomId, setCallingRoomId] = useState<string | undefined>(undefined);
     const [callingType, setCallingType] = useState<"video" | "audio">("video");
+    const [callingIsInitiator, setCallingIsInitiator] = useState(false);
     const [activeCall, setActiveCall] = useState<ActiveCallInfo | null>(null);
 
     const [upcomingEvents, setUpcomingEvents] = useState<DashboardEvent[]>([]);
@@ -286,6 +289,7 @@ export const Dashboard: React.FC = () => {
         const resolvedType = (callType || "video").toLowerCase() as "video" | "audio";
         setCallingRoomId(roomId);
         setCallingType(resolvedType);
+        setCallingIsInitiator(false);
         setCurrentView("calling");
     };
 
@@ -293,6 +297,7 @@ export const Dashboard: React.FC = () => {
         if (!activeCall) return;
         setCallingRoomId(activeCall.room_id);
         setCallingType(activeCall.call_type || "video");
+        setCallingIsInitiator(false);
         setCurrentView("calling");
     };
 
@@ -339,9 +344,10 @@ export const Dashboard: React.FC = () => {
         return renderSubPageWrapper(
             <Events
                 onBack={() => setCurrentView("dashboard")}
-                onJoinVideoRoom={(roomId) => {
+                onJoinVideoRoom={(roomId: string, isInitiator?: boolean) => {
                     setCallingRoomId(roomId);
                     setCallingType("video");
+                    setCallingIsInitiator(Boolean(isInitiator));
                     setCurrentView("calling");
                 }}
             />
@@ -373,11 +379,13 @@ export const Dashboard: React.FC = () => {
             <Calling
                 onBack={() => {
                     setCallingRoomId(undefined);
+                    setCallingIsInitiator(false);
                     setCurrentView("dashboard");
                     checkActiveCall();
                 }}
                 initialRoomId={callingRoomId}
                 initialCallType={callingType}
+                initialIsInitiator={callingIsInitiator}
             />
         );
     }
@@ -793,9 +801,11 @@ export const Dashboard: React.FC = () => {
                                             </Stack>
 
                                             <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>
-                                                {activeCall.caller_name
-                                                    ? `${activeCall.caller_name}'s Meeting Room`
-                                                    : "Club Virtual Conference Hall"}
+                                                {activeCall.meeting_title
+                                                    ? activeCall.meeting_title
+                                                    : activeCall.caller_name
+                                                        ? `${activeCall.caller_name}'s Meeting Room`
+                                                        : "Club Virtual Conference Hall"}
                                             </Typography>
                                             <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.8)", fontWeight: 600 }}>
                                                 {t("click_to_join", "Tap to join your fellow Lions in the live video Call")}

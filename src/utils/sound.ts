@@ -3,6 +3,7 @@
 // Global AudioContext singleton
 let globalAudioCtx: AudioContext | null = null;
 let ringtoneInterval: ReturnType<typeof setInterval> | null = null;
+let outgoingRingbackInterval: ReturnType<typeof setInterval> | null = null;
 
 const getAudioContext = (): AudioContext | null => {
     if (!globalAudioCtx) {
@@ -120,6 +121,86 @@ export const stopRingtone = () => {
         clearInterval(ringtoneInterval);
         ringtoneInterval = null;
     }
+};
+
+// Pro-level soft harmonic ringback tone for the Caller side while waiting for peers
+const playOutgoingRingbackPulse = (ctx: AudioContext) => {
+    try {
+        const now = ctx.currentTime;
+        const oscBase = ctx.createOscillator();
+        const oscHarmonic = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        // Warm European/Nordic soft ringback chord (E4 + B4)
+        oscBase.type = "sine";
+        oscBase.frequency.setValueAtTime(329.63, now);
+        oscHarmonic.type = "sine";
+        oscHarmonic.frequency.setValueAtTime(493.88, now);
+
+        // Smooth fade-in and gentle fade-out envelope (zero harsh click)
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.065, now + 0.08);
+        gain.gain.setValueAtTime(0.065, now + 0.65);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+
+        oscBase.connect(gain);
+        oscHarmonic.connect(gain);
+        gain.connect(ctx.destination);
+
+        oscBase.start(now);
+        oscBase.stop(now + 0.96);
+        oscHarmonic.start(now);
+        oscHarmonic.stop(now + 0.96);
+    } catch { }
+};
+
+export const startOutgoingRingback = async () => {
+    stopOutgoingRingback();
+    try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        if (ctx.state === "suspended") await ctx.resume();
+
+        playOutgoingRingbackPulse(ctx);
+        outgoingRingbackInterval = setInterval(() => {
+            if (ctx) playOutgoingRingbackPulse(ctx);
+        }, 3000);
+    } catch (err) {
+        console.warn("Outgoing ringback audio blocked:", err);
+    }
+};
+
+export const stopOutgoingRingback = () => {
+    if (outgoingRingbackInterval) {
+        clearInterval(outgoingRingbackInterval);
+        outgoingRingbackInterval = null;
+    }
+};
+
+// Subtle ascending two-tone confirmation chime when first member joins
+export const playCallConnectedChime = async () => {
+    try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        if (ctx.state === "suspended") await ctx.resume();
+
+        const now = ctx.currentTime;
+        const notes = [523.25, 659.25]; // C5 -> E5
+        notes.forEach((freq, idx) => {
+            const start = now + idx * 0.09;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.linearRampToValueAtTime(0.12, start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.26);
+        });
+    } catch { }
 };
 
 export const playRingingRingtone = startRingtone;

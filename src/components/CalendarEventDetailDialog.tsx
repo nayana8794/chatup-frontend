@@ -34,7 +34,9 @@ import Diversity1Icon from "@mui/icons-material/Diversity1";
 import PersonIcon from "@mui/icons-material/Person";
 import DescriptionIcon from "@mui/icons-material/Description";
 import HowToVoteIcon from "@mui/icons-material/HowToVote";
+import GroupsIcon from "@mui/icons-material/Groups";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../context/AuthContext";
 import apiClient from "../api/client";
 import {
     type CalendarUnifiedItem,
@@ -51,8 +53,19 @@ interface CalendarEventDetailDialogProps {
     onOpenEventRsvpModal: (item: CalendarUnifiedItem) => void;
     onOpenAttendees: (eventId: string, title: string) => void;
     onRefresh: () => void;
-    onJoinBuiltinVideo?: (roomId: string) => void;
+    onJoinBuiltinVideo?: (roomId: string, isInitiator?: boolean) => void;
 }
+
+const CALL_HOSTS = [
+    "SUPER_ADMIN",
+    "PRESIDENT",
+    "VICE_PRESIDENT",
+    "SECRETARY",
+    "VICE_SECRETARY",
+    "PLANNER",
+    "VICE_PLANNER",
+    "TREASURER",
+];
 
 export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps> = ({
     open,
@@ -66,6 +79,7 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
     onJoinBuiltinVideo,
 }) => {
     const { t } = useTranslation();
+    const { user } = useAuth();
     const [busy, setBusy] = useState(false);
     const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -75,6 +89,8 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
     const endDate = item.end_time ? parseUtcDate(item.end_time) : null;
     const isPassed = (endDate || startDate) <= new Date();
     const headerContrast = getContrastTextColor(item.color_hex);
+    const canHostCall = CALL_HOSTS.includes(user?.role || "");
+    const invitedIds = item.attendee_user_ids || [];
 
     const formattedDate = startDate.toLocaleDateString(undefined, {
         weekday: "long",
@@ -91,6 +107,46 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
     const googleMapsUrl = item.location
         ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.location)}`
         : null;
+
+    const handleStartOrJoinVideoCall = async () => {
+        if (!onJoinBuiltinVideo) return;
+        const targetRoomId =
+            item.video_room_id ||
+            (item.source_type === "EVENT"
+                ? `event-call-${item.source_id}`
+                : `group-meeting-${item.source_id}`);
+
+        setBusy(true);
+        setErrMsg(null);
+        try {
+            const statusRes = await apiClient.get<{ is_active: boolean }>(
+                `/calling/room-status?room_id=${encodeURIComponent(targetRoomId)}`
+            );
+            if (statusRes.data.is_active) {
+                onClose();
+                onJoinBuiltinVideo(targetRoomId, false);
+                return;
+            }
+
+            if (canHostCall) {
+                await apiClient.post("/calling/initiate", {
+                    room_id: targetRoomId,
+                    call_type: "video",
+                    target_user_ids: invitedIds.length > 0 ? invitedIds : undefined,
+                    meeting_title: item.title,
+                });
+                onClose();
+                onJoinBuiltinVideo(targetRoomId, true);
+            } else {
+                onClose();
+                onJoinBuiltinVideo(targetRoomId, false);
+            }
+        } catch (err: any) {
+            setErrMsg(err.response?.data?.detail || "Could not start video call");
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const handleRSVP = async (status: "GOING" | "MAYBE" | "DECLINED") => {
         setErrMsg(null);
@@ -301,6 +357,19 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
                         </Box>
                     )}
 
+                    {/* Selected Members Invite Badge */}
+                    {invitedIds.length > 0 && (
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                            <Chip
+                                icon={<GroupsIcon />}
+                                label={`${invitedIds.length} ${t("cal_selected_members_badge", "Selected Members Invited")}`}
+                                color="secondary"
+                                size="small"
+                                sx={{ fontWeight: 800 }}
+                            />
+                        </Box>
+                    )}
+
                     {/* Built-In WebRTC Video Room or External Online Link */}
                     {(item.use_builtin_video || (item.is_online && item.meeting_link)) && (
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
@@ -308,16 +377,14 @@ export const CalendarEventDetailDialog: React.FC<CalendarEventDetailDialogProps>
                                 <Button
                                     variant="contained"
                                     color="success"
+                                    disabled={busy}
                                     startIcon={<VideoCallIcon />}
-                                    onClick={() => {
-                                        if (onJoinBuiltinVideo && item.video_room_id) {
-                                            onClose();
-                                            onJoinBuiltinVideo(item.video_room_id);
-                                        }
-                                    }}
+                                    onClick={handleStartOrJoinVideoCall}
                                     sx={{ fontWeight: 800, borderRadius: 2.5, minHeight: 44 }}
                                 >
-                                    {t("join_live_room", "Join Club Video Room")}
+                                    {invitedIds.length > 0 && canHostCall
+                                        ? `${t("cal_call_selected_btn", "Start Video Call")} (${invitedIds.length})`
+                                        : t("join_live_room", "Join Club Video Room")}
                                 </Button>
                             ) : (
                                 item.meeting_link && (
