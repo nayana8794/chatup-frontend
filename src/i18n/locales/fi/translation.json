@@ -890,5 +890,17 @@
     "inc_desc_club_audio": "Saapuva kutsu ryhmä-äänikokoukseen. Liity napauttamalla.",
     "inc_desc_club_video": "Saapuva kutsu ryhmävideokokoukseen. Liity napauttamalla.",
     "inc_decline_btn": "Hylkää",
-    "inc_join_btn": "Liity"
+    "inc_join_btn": "Liity",
+    "chat_no_messages_yet": "Ei viestejä vielä",
+    "chat_send_first_message": "Aloita keskustelu lähettämällä ensimmäinen viesti!",
+    "chat_date_today": "Tänään",
+    "chat_date_yesterday": "Eilen",
+    "chat_edited_badge": "muokattu",
+    "chat_message_deleted": "Tämä viesti on poistettu",
+    "chat_edit_action": "Muokkaa viestiä",
+    "chat_delete_action": "Poista viesti",
+    "chat_edit_modal_title": "Muokkaa viestiä",
+    "chat_edit_failed": "Viestin muokkaus epäonnistui",
+    "chat_delete_failed": "Viestin poistaminen epäonnistui",
+    "chat_confirm_delete_msg": "Poistetaanko tämä viesti?"
 }

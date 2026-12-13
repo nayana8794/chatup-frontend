@@ -874,5 +874,17 @@
     "inc_desc_club_audio": "Eingehende Einladung zum Club-Audiotreffen. Zum Beitreten tippen.",
     "inc_desc_club_video": "Eingehende Einladung zum Club-Videotreffen. Zum Beitreten tippen.",
     "inc_decline_btn": "Ablehnen",
-    "inc_join_btn": "Beitreten"
+    "inc_join_btn": "Beitreten",
+    "chat_no_messages_yet": "Noch keine Nachrichten vorhanden",
+    "chat_send_first_message": "Senden Sie die erste Nachricht, um das Gespräch zu beginnen!",
+    "chat_date_today": "Heute",
+    "chat_date_yesterday": "Gestern",
+    "chat_edited_badge": "bearbeitet",
+    "chat_message_deleted": "Diese Nachricht wurde gelöscht",
+    "chat_edit_action": "Nachricht bearbeiten",
+    "chat_delete_action": "Nachricht löschen",
+    "chat_edit_modal_title": "Nachricht bearbeiten",
+    "chat_edit_failed": "Nachricht konnte nicht bearbeitet werden",
+    "chat_delete_failed": "Nachricht konnte nicht gelöscht werden",
+    "chat_confirm_delete_msg": "Diese Nachricht löschen?"
 }

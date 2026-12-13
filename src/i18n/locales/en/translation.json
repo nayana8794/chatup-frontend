@@ -889,5 +889,17 @@
     "inc_desc_club_audio": "Incoming group audio meeting invitation. Tap accept to join.",
     "inc_desc_club_video": "Incoming group video meeting invitation. Tap accept to join.",
     "inc_decline_btn": "Decline",
-    "inc_join_btn": "Join Call"
+    "inc_join_btn": "Join Call",
+    "chat_no_messages_yet": "No messages here yet",
+    "chat_send_first_message": "Send the first message to start the conversation!",
+    "chat_date_today": "Today",
+    "chat_date_yesterday": "Yesterday",
+    "chat_edited_badge": "edited",
+    "chat_message_deleted": "This message was deleted",
+    "chat_edit_action": "Edit Message",
+    "chat_delete_action": "Delete Message",
+    "chat_edit_modal_title": "Edit Message",
+    "chat_edit_failed": "Failed to edit message",
+    "chat_delete_failed": "Failed to delete message",
+    "chat_confirm_delete_msg": "Delete this message?"
 }

@@ -891,5 +891,17 @@
     "inc_desc_club_audio": "Inkommande inbjudan till gruppljudmöte. Tryck för att gå med.",
     "inc_desc_club_video": "Inkommande inbjudan till gruppvideomöte. Tryck för att gå med.",
     "inc_decline_btn": "Neka",
-    "inc_join_btn": "Gå med"
+    "inc_join_btn": "Gå med",
+    "chat_no_messages_yet": "Inga meddelanden här ännu",
+    "chat_send_first_message": "Skicka det första meddelandet för att starta konversationen!",
+    "chat_date_today": "Idag",
+    "chat_date_yesterday": "Igår",
+    "chat_edited_badge": "redigerad",
+    "chat_message_deleted": "Detta meddelande togs bort",
+    "chat_edit_action": "Redigera meddelande",
+    "chat_delete_action": "Ta bort meddelande",
+    "chat_edit_modal_title": "Redigera meddelande",
+    "chat_edit_failed": "Kunde inte redigera meddelandet",
+    "chat_delete_failed": "Kunde inte ta bort meddelandet",
+    "chat_confirm_delete_msg": "Vill du ta bort det här meddelandet?"
 }

@@ -19,7 +19,10 @@ import {
     Dialog,
     DialogTitle,
     DialogContent,
+    DialogActions,
     Badge,
+    Menu,
+    MenuItem,
     useMediaQuery,
     useTheme,
 } from "@mui/material";
@@ -30,6 +33,10 @@ import TagIcon from "@mui/icons-material/Tag";
 import LockIcon from "@mui/icons-material/Lock";
 import PersonIcon from "@mui/icons-material/Person";
 import PersonAddAltIcon from "@mui/icons-material/PersonAddAlt";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import EditIcon from "@mui/icons-material/Edit";
+import DeleteOutlineIcon from "@mui/icons-material/Delete";
+import BlockIcon from "@mui/icons-material/Block";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
@@ -54,6 +61,10 @@ interface ChatMessage {
     sender_role: string;
     content: string;
     created_at: string;
+    is_edited?: boolean;
+    edited_at?: string | null;
+    is_deleted?: boolean;
+    reactions?: Record<string, string[]>;
 }
 
 interface Member {
@@ -62,6 +73,8 @@ interface Member {
     role: string;
 }
 
+const QUICK_EMOJIS = ["👍", "❤️", "👏", "😂", "🎉", "🔥"];
+
 export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
@@ -69,7 +82,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 
-    // Check if user is allowed to initiate direct chats (Officers / President / SuperAdmin)
     const isOfficer = [
         "SUPER_ADMIN",
         "DISTRICT_GOVERNOR",
@@ -78,6 +90,12 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         "SECRETARY",
         "VICE_SECRETARY",
         "TREASURER",
+    ].includes(user?.role || "");
+
+    const isModerator = [
+        "SUPER_ADMIN",
+        "PRESIDENT",
+        "VICE_PRESIDENT",
     ].includes(user?.role || "");
 
     const [rooms, setRooms] = useState<ChatRoom[]>([]);
@@ -90,6 +108,13 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [openUserList, setOpenUserList] = useState(false);
     const [members, setMembers] = useState<Member[]>([]);
     const [showMobileChat, setShowMobileChat] = useState(false);
+
+    // Message Action Menu & Edit Dialog states
+    const [actionAnchorEl, setActionAnchorEl] = useState<null | HTMLElement>(null);
+    const [selectedMsgForAction, setSelectedMsgForAction] = useState<ChatMessage | null>(null);
+    const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
+    const [editContentInput, setEditContentInput] = useState("");
+    const [isSavingEdit, setIsSavingEdit] = useState(false);
 
     const socketRef = useRef<WebSocket | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -156,6 +181,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         return () => clearTimeout(timer);
     }, [activeRoom, markAsRead]);
 
+    // WebSocket Connection & Real-time Update Handling
     useEffect(() => {
         if (!activeRoom) return;
 
@@ -183,6 +209,48 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             ws.onmessage = (event) => {
                 try {
                     const data = JSON.parse(event.data);
+
+                    if (data.type === "CHAT_MESSAGE_EDITED") {
+                        setMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === data.id
+                                    ? {
+                                        ...m,
+                                        content: data.content,
+                                        is_edited: true,
+                                        edited_at: data.edited_at,
+                                    }
+                                    : m
+                            )
+                        );
+                        return;
+                    }
+
+                    if (data.type === "CHAT_MESSAGE_DELETED") {
+                        setMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === data.id
+                                    ? {
+                                        ...m,
+                                        is_deleted: true,
+                                        content: "This message was deleted",
+                                        reactions: {},
+                                    }
+                                    : m
+                            )
+                        );
+                        return;
+                    }
+
+                    if (data.type === "CHAT_MESSAGE_REACTED") {
+                        setMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === data.id ? { ...m, reactions: data.reactions } : m
+                            )
+                        );
+                        return;
+                    }
+
                     if (data.type === "NEW_CHAT_MESSAGE" || data.content) {
                         const incomingMessage: ChatMessage = {
                             id: data.id,
@@ -192,6 +260,10 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             sender_role: data.sender_role,
                             content: data.content,
                             created_at: data.created_at,
+                            is_edited: data.is_edited || false,
+                            edited_at: data.edited_at,
+                            is_deleted: data.is_deleted || false,
+                            reactions: data.reactions || {},
                         };
 
                         setMessages((prev) => {
@@ -250,6 +322,50 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         }
     };
 
+    const handleToggleReaction = async (messageId: string, emoji: string) => {
+        setActionAnchorEl(null);
+        try {
+            await apiClient.post(`/chat/messages/${messageId}/react`, { emoji });
+        } catch (err) {
+            console.error("Failed to react to message", err);
+        }
+    };
+
+    const handleOpenEditModal = () => {
+        if (!selectedMsgForAction) return;
+        setEditingMessage(selectedMsgForAction);
+        setEditContentInput(selectedMsgForAction.content);
+        setActionAnchorEl(null);
+    };
+
+    const handleSaveEditedMessage = async () => {
+        if (!editingMessage || !editContentInput.trim()) return;
+        setIsSavingEdit(true);
+        try {
+            await apiClient.put(`/chat/messages/${editingMessage.id}`, { content: editContentInput.trim() });
+            setEditingMessage(null);
+            setEditContentInput("");
+        } catch (err: any) {
+            alert(err.response?.data?.detail || t("chat_edit_failed", "Failed to edit message"));
+        } finally {
+            setIsSavingEdit(false);
+        }
+    };
+
+    const handleDeleteMessage = async () => {
+        if (!selectedMsgForAction) return;
+        const confirmMsg = t("chat_confirm_delete_msg", "Delete this message?");
+        if (!window.confirm(confirmMsg)) return;
+
+        const msgId = selectedMsgForAction.id;
+        setActionAnchorEl(null);
+        try {
+            await apiClient.delete(`/chat/messages/${msgId}`);
+        } catch (err: any) {
+            alert(err.response?.data?.detail || t("chat_delete_failed", "Failed to delete message"));
+        }
+    };
+
     const handleStartDirectChat = async (targetUserId: string) => {
         try {
             const res = await apiClient.post("/chat/direct", { target_user_id: targetUserId });
@@ -286,6 +402,39 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         onBack();
     };
 
+    // Helper: Format Date Separators (Today, Yesterday, or formatted date string)
+    const getDateSeparatorLabel = (dateStr: string) => {
+        const d = new Date(dateStr.endsWith("Z") ? dateStr : dateStr + "Z");
+        const today = new Date();
+        const yesterday = new Date();
+        yesterday.setDate(today.getDate() - 1);
+
+        const isSameDay = (d1: Date, d2: Date) =>
+            d1.getFullYear() === d2.getFullYear() &&
+            d1.getMonth() === d2.getMonth() &&
+            d1.getDate() === d2.getDate();
+
+        if (isSameDay(d, today)) {
+            return t("chat_date_today", "Today");
+        }
+        if (isSameDay(d, yesterday)) {
+            return t("chat_date_yesterday", "Yesterday");
+        }
+        return d.toLocaleDateString(undefined, {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+            year: d.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
+        });
+    };
+
+    const parseMessageDateKey = (dateStr: string) => {
+        const d = new Date(dateStr.endsWith("Z") ? dateStr : dateStr + "Z");
+        return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    };
+
+    const currentUserIdStr = String(user?.user_id || "").toLowerCase();
+
     return (
         <Container maxWidth="xl" sx={{ py: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
             {/* Header Bar */}
@@ -318,7 +467,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     💬 {t("chat_title")}
                 </Typography>
 
-                {/* Show 'Start chat with member' button ONLY to authorized Club Officers */}
                 {isOfficer ? (
                     <Button
                         variant="contained"
@@ -439,6 +587,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             bgcolor: theme.palette.mode === "dark" ? "#181818" : "#F4F6F8",
                         }}
                     >
+                        {/* Conversation Header */}
                         <Box
                             sx={{
                                 p: 2,
@@ -471,7 +620,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             </Box>
                         </Box>
 
-                        <Box sx={{ flex: 1, p: { xs: 1.5, sm: 3 }, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
+                        {/* Messages List Area */}
+                        <Box sx={{ flex: 1, p: { xs: 1.5, sm: 3 }, overflowY: "auto", display: "flex", flexDirection: "column", gap: 1.5 }}>
                             {loadingMessages ? (
                                 <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
                                     <CircularProgress size={36} />
@@ -479,78 +629,258 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             ) : messages.length === 0 ? (
                                 <Box sx={{ textAlign: "center", mt: 6, color: "text.secondary" }}>
                                     <Typography variant="h6" sx={{ fontWeight: "bold" }}>
-                                        No messages here yet
+                                        {t("chat_no_messages_yet", "No messages here yet")}
                                     </Typography>
-                                    <Typography variant="body2">Send the first message to start the conversation!</Typography>
+                                    <Typography variant="body2">{t("chat_send_first_message", "Send the first message to start the conversation!")}</Typography>
                                 </Box>
                             ) : (
-                                messages.map((msg) => {
+                                messages.map((msg, index) => {
                                     const isMine =
-                                        String(msg.sender_id).toLowerCase() === String(user?.user_id).toLowerCase();
+                                        String(msg.sender_id).toLowerCase() === currentUserIdStr;
+
+                                    const isMsgDeleted = Boolean(msg.is_deleted);
+                                    const canModify = !isMsgDeleted && isMine;
+                                    const canDelete = !isMsgDeleted && (isMine || isModerator);
+
+                                    // Date Separator Check
+                                    const currentDateKey = parseMessageDateKey(msg.created_at);
+                                    const prevDateKey =
+                                        index > 0 ? parseMessageDateKey(messages[index - 1].created_at) : null;
+                                    const showDateSeparator = currentDateKey !== prevDateKey;
+
+                                    const reactionsDict = msg.reactions || {};
+                                    const activeReactions = Object.entries(reactionsDict).filter(
+                                        ([, uids]) => Array.isArray(uids) && uids.length > 0
+                                    );
+
+                                    const msgDate = new Date(
+                                        msg.created_at.endsWith("Z") ? msg.created_at : msg.created_at + "Z"
+                                    );
+
                                     return (
-                                        <Box
-                                            key={msg.id}
-                                            sx={{
-                                                display: "flex",
-                                                flexDirection: "column",
-                                                alignItems: isMine ? "flex-end" : "flex-start",
-                                            }}
-                                        >
-                                            {!isMine && (
-                                                <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.5, ml: 1 }}>
-                                                    <Typography variant="caption" sx={{ fontWeight: 800, color: "text.primary", fontSize: "0.9rem" }}>
-                                                        {msg.sender_name}
-                                                    </Typography>
+                                        <React.Fragment key={msg.id}>
+                                            {/* WhatsApp-Style Date Separator Badge */}
+                                            {showDateSeparator && (
+                                                <Box sx={{ display: "flex", justifyContent: "center", my: 1.5 }}>
                                                     <Chip
-                                                        label={msg.sender_role}
+                                                        label={getDateSeparatorLabel(msg.created_at)}
                                                         size="small"
-                                                        color="primary"
-                                                        variant="outlined"
-                                                        sx={{ height: 18, fontSize: "0.7rem", fontWeight: "bold" }}
+                                                        sx={{
+                                                            bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)",
+                                                            color: "text.secondary",
+                                                            fontWeight: 800,
+                                                            fontSize: "0.75rem",
+                                                            px: 1,
+                                                            height: 24,
+                                                        }}
                                                     />
                                                 </Box>
                                             )}
 
-                                            <Paper
-                                                elevation={2}
+                                            <Box
                                                 sx={{
-                                                    p: { xs: 1.5, sm: 2 },
-                                                    maxWidth: { xs: "88%", sm: "70%" },
-                                                    borderRadius: isMine ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
-                                                    bgcolor: isMine ? "primary.main" : "background.paper",
-                                                    color: isMine ? "white" : "text.primary",
-                                                    boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+                                                    display: "flex",
+                                                    flexDirection: "column",
+                                                    alignItems: isMine ? "flex-end" : "flex-start",
+                                                    position: "relative",
+                                                    "&:hover .chat-hover-bar": {
+                                                        opacity: 1,
+                                                        pointerEvents: "auto",
+                                                    },
                                                 }}
                                             >
-                                                <Typography
-                                                    variant="body1"
+                                                {!isMine && (
+                                                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.5, ml: 1 }}>
+                                                        <Typography variant="caption" sx={{ fontWeight: 800, color: "text.primary", fontSize: "0.9rem" }}>
+                                                            {msg.sender_name}
+                                                        </Typography>
+                                                        <Chip
+                                                            label={msg.sender_role}
+                                                            size="small"
+                                                            color="primary"
+                                                            variant="outlined"
+                                                            sx={{ height: 18, fontSize: "0.7rem", fontWeight: "bold" }}
+                                                        />
+                                                    </Box>
+                                                )}
+
+                                                <Box
                                                     sx={{
-                                                        fontSize: "1.1rem",
-                                                        lineHeight: 1.5,
-                                                        wordBreak: "break-word",
+                                                        position: "relative",
+                                                        maxWidth: { xs: "88%", sm: "70%" },
                                                     }}
                                                 >
-                                                    {msg.content}
-                                                </Typography>
-                                                <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 0.5 }}>
-                                                    <Typography
-                                                        variant="caption"
+                                                    {/* Hover Floating Action Bar (Reactions & Menu) */}
+                                                    {!isMsgDeleted && (
+                                                        <Paper
+                                                            elevation={3}
+                                                            className="chat-hover-bar"
+                                                            sx={{
+                                                                position: "absolute",
+                                                                top: -18,
+                                                                right: isMine ? "auto" : 0,
+                                                                left: isMine ? 0 : "auto",
+                                                                zIndex: 5,
+                                                                opacity: { xs: 1, sm: 0 },
+                                                                pointerEvents: { xs: "auto", sm: "none" },
+                                                                transition: "opacity 0.15s ease",
+                                                                bgcolor: "background.paper",
+                                                                borderRadius: 4,
+                                                                px: 0.6,
+                                                                py: 0.2,
+                                                                display: "flex",
+                                                                alignItems: "center",
+                                                                gap: 0.2,
+                                                                border: "1px solid",
+                                                                borderColor: "divider",
+                                                                boxShadow: 2,
+                                                            }}
+                                                        >
+                                                            {QUICK_EMOJIS.map((emoji) => (
+                                                                <IconButton
+                                                                    key={emoji}
+                                                                    size="small"
+                                                                    onClick={() => handleToggleReaction(msg.id, emoji)}
+                                                                    sx={{
+                                                                        fontSize: "1.05rem",
+                                                                        p: 0.4,
+                                                                        "&:hover": { transform: "scale(1.2)" },
+                                                                    }}
+                                                                >
+                                                                    {emoji}
+                                                                </IconButton>
+                                                            ))}
+
+                                                            {(canModify || canDelete) && (
+                                                                <IconButton
+                                                                    size="small"
+                                                                    onClick={(e) => {
+                                                                        setSelectedMsgForAction(msg);
+                                                                        setActionAnchorEl(e.currentTarget);
+                                                                    }}
+                                                                    sx={{ p: 0.4, ml: 0.2 }}
+                                                                >
+                                                                    <MoreVertIcon fontSize="small" />
+                                                                </IconButton>
+                                                            )}
+                                                        </Paper>
+                                                    )}
+
+                                                    {/* Message Bubble */}
+                                                    <Paper
+                                                        elevation={2}
                                                         sx={{
-                                                            fontSize: "0.75rem",
-                                                            color: isMine ? "grey.300" : "text.secondary",
+                                                            p: { xs: 1.5, sm: 2 },
+                                                            borderRadius: isMine ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+                                                            bgcolor: isMsgDeleted
+                                                                ? theme.palette.mode === "dark"
+                                                                    ? "rgba(255,255,255,0.06)"
+                                                                    : "grey.200"
+                                                                : isMine
+                                                                    ? "primary.main"
+                                                                    : "background.paper",
+                                                            color: isMsgDeleted
+                                                                ? "text.disabled"
+                                                                : isMine
+                                                                    ? "white"
+                                                                    : "text.primary",
+                                                            boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
                                                         }}
                                                     >
-                                                        {new Date(msg.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                                                    </Typography>
+                                                        {isMsgDeleted ? (
+                                                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, fontStyle: "italic" }}>
+                                                                <BlockIcon fontSize="small" color="disabled" />
+                                                                <Typography variant="body2" color="text.secondary" sx={{ fontStyle: "italic" }}>
+                                                                    {t("chat_message_deleted", "This message was deleted")}
+                                                                </Typography>
+                                                            </Box>
+                                                        ) : (
+                                                            <Typography
+                                                                variant="body1"
+                                                                sx={{
+                                                                    fontSize: "1.05rem",
+                                                                    lineHeight: 1.5,
+                                                                    wordBreak: "break-word",
+                                                                    whiteSpace: "pre-wrap",
+                                                                }}
+                                                            >
+                                                                {msg.content}
+                                                            </Typography>
+                                                        )}
+
+                                                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.8, mt: 0.5 }}>
+                                                            {msg.is_edited && !isMsgDeleted && (
+                                                                <Typography
+                                                                    variant="caption"
+                                                                    sx={{
+                                                                        fontSize: "0.7rem",
+                                                                        color: isMine ? "rgba(255,255,255,0.75)" : "text.secondary",
+                                                                        fontStyle: "italic",
+                                                                    }}
+                                                                >
+                                                                    ({t("chat_edited_badge", "edited")})
+                                                                </Typography>
+                                                            )}
+                                                            <Typography
+                                                                variant="caption"
+                                                                sx={{
+                                                                    fontSize: "0.75rem",
+                                                                    color: isMine ? "grey.300" : "text.secondary",
+                                                                }}
+                                                            >
+                                                                {msgDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                                            </Typography>
+                                                        </Box>
+                                                    </Paper>
+
+                                                    {/* Reactions Display Chips */}
+                                                    {activeReactions.length > 0 && !isMsgDeleted && (
+                                                        <Box
+                                                            sx={{
+                                                                display: "flex",
+                                                                flexWrap: "wrap",
+                                                                gap: 0.6,
+                                                                mt: 0.5,
+                                                                justifyContent: isMine ? "flex-end" : "flex-start",
+                                                            }}
+                                                        >
+                                                            {activeReactions.map(([emoji, uids]) => {
+                                                                const isMyReaction = uids.includes(currentUserIdStr);
+                                                                return (
+                                                                    <Chip
+                                                                        key={emoji}
+                                                                        label={`${emoji} ${uids.length}`}
+                                                                        size="small"
+                                                                        onClick={() => handleToggleReaction(msg.id, emoji)}
+                                                                        sx={{
+                                                                            height: 24,
+                                                                            fontSize: "0.75rem",
+                                                                            fontWeight: 800,
+                                                                            cursor: "pointer",
+                                                                            bgcolor: isMyReaction
+                                                                                ? theme.palette.mode === "dark"
+                                                                                    ? "rgba(242, 169, 0, 0.3)"
+                                                                                    : "rgba(0, 47, 108, 0.12)"
+                                                                                : "background.paper",
+                                                                            border: "1px solid",
+                                                                            borderColor: isMyReaction ? "secondary.main" : "divider",
+                                                                            "&:hover": { transform: "scale(1.06)" },
+                                                                        }}
+                                                                    />
+                                                                );
+                                                            })}
+                                                        </Box>
+                                                    )}
                                                 </Box>
-                                            </Paper>
-                                        </Box>
+                                            </Box>
+                                        </React.Fragment>
                                     );
                                 })
                             )}
                             <div ref={messagesEndRef} />
                         </Box>
 
+                        {/* Input Box */}
                         <Box
                             component="form"
                             onSubmit={handleSendMessage}
@@ -599,6 +929,66 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 )}
             </Paper>
 
+            {/* Message Action Menu (Edit / Delete) */}
+            <Menu
+                anchorEl={actionAnchorEl}
+                open={Boolean(actionAnchorEl)}
+                onClose={() => setActionAnchorEl(null)}
+            >
+                {selectedMsgForAction &&
+                    String(selectedMsgForAction.sender_id).toLowerCase() === currentUserIdStr && (
+                        <MenuItem onClick={handleOpenEditModal} sx={{ gap: 1.2, fontWeight: 700 }}>
+                            <EditIcon fontSize="small" color="primary" />
+                            {t("chat_edit_action", "Edit Message")}
+                        </MenuItem>
+                    )}
+
+                {selectedMsgForAction &&
+                    (String(selectedMsgForAction.sender_id).toLowerCase() === currentUserIdStr || isModerator) && (
+                        <MenuItem onClick={handleDeleteMessage} sx={{ gap: 1.2, fontWeight: 700, color: "error.main" }}>
+                            <DeleteOutlineIcon fontSize="small" />
+                            {t("chat_delete_action", "Delete Message")}
+                        </MenuItem>
+                    )}
+            </Menu>
+
+            {/* Modal: Edit Message */}
+            <Dialog
+                open={Boolean(editingMessage)}
+                onClose={() => setEditingMessage(null)}
+                maxWidth="sm"
+                fullWidth
+                sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 3 } }}
+            >
+                <DialogTitle sx={{ fontWeight: 800 }}>
+                    ✏️ {t("chat_edit_modal_title", "Edit Message")}
+                </DialogTitle>
+                <DialogContent>
+                    <TextField
+                        fullWidth
+                        multiline
+                        rows={3}
+                        value={editContentInput}
+                        onChange={(e) => setEditContentInput(e.target.value)}
+                        sx={{ mt: 1 }}
+                    />
+                </DialogContent>
+                <DialogActions sx={{ p: 2 }}>
+                    <Button onClick={() => setEditingMessage(null)} disabled={isSavingEdit}>
+                        {t("cancel_btn", "Cancel")}
+                    </Button>
+                    <Button
+                        variant="contained"
+                        onClick={handleSaveEditedMessage}
+                        disabled={isSavingEdit || !editContentInput.trim()}
+                        sx={{ fontWeight: 800 }}
+                    >
+                        {isSavingEdit ? t("saving_status", "Saving…") : t("save_changes_btn", "Save Changes")}
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Modal: Direct Chat Member List */}
             <Dialog open={openUserList} onClose={() => setOpenUserList(false)} maxWidth="xs" fullWidth>
                 <DialogTitle sx={{ fontWeight: 800 }}>👥 {t("start_chat_with")}</DialogTitle>
                 <DialogContent sx={{ p: 1 }}>
