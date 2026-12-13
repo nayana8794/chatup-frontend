@@ -21,6 +21,7 @@ import {
     DialogContent,
     DialogActions,
     Badge,
+    Tooltip,
     useMediaQuery,
     useTheme,
 } from "@mui/material";
@@ -129,10 +130,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     };
-
-    useEffect(() => {
-        scrollToBottom();
-    }, [messages]);
 
     const prevMessagesLenRef = useRef(messages.length);
     useEffect(() => {
@@ -871,62 +868,78 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             </Typography>
                                                         )}
 
-                                                        {/* Translation Button */}
+                                                        {/* Translation Icon Button (Active Pressed Effect) */}
                                                         {!isMsgDeleted && (
-                                                            <Box sx={{ mt: 0.6, display: "flex", justifyContent: "flex-end" }}>
-                                                                <Button
-                                                                    size="small"
-                                                                    variant="text"
-                                                                    startIcon={<TranslateIcon sx={{ fontSize: 13 }} />}
-                                                                    onClick={async (e) => {
-                                                                        e.stopPropagation();
-                                                                        if (msg.showTranslated) {
-                                                                            setMessages((prev) =>
-                                                                                prev.map((m) => (m.id === msg.id ? { ...m, showTranslated: false } : m))
-                                                                            );
-                                                                        } else if (msg.translatedText) {
-                                                                            setMessages((prev) =>
-                                                                                prev.map((m) => (m.id === msg.id ? { ...m, showTranslated: true } : m))
-                                                                            );
-                                                                        } else {
-                                                                            setMessages((prev) =>
-                                                                                prev.map((m) => (m.id === msg.id ? { ...m, isTranslating: true } : m))
-                                                                            );
-                                                                            const tText = await translateText(msg.content, i18n.language);
-
-                                                                            // If already in same language, notify user gracefully
-                                                                            if (tText.trim().toLowerCase() === msg.content.trim().toLowerCase()) {
-                                                                                alert(t("chat_already_in_language", "Message is already in this language."));
+                                                            <Box sx={{ mt: 0.5, display: "flex", justifyContent: "flex-end" }}>
+                                                                <Tooltip title={msg.showTranslated ? t("chat_show_original", "Show original") : t("chat_translate_btn", "Translate")}>
+                                                                    <IconButton
+                                                                        size="small"
+                                                                        onClick={async (e) => {
+                                                                            e.stopPropagation();
+                                                                            if (msg.showTranslated) {
                                                                                 setMessages((prev) =>
-                                                                                    prev.map((m) => (m.id === msg.id ? { ...m, isTranslating: false } : m))
+                                                                                    prev.map((m) => (m.id === msg.id ? { ...m, showTranslated: false } : m))
                                                                                 );
-                                                                                return;
-                                                                            }
+                                                                            } else if (msg.translatedText) {
+                                                                                setMessages((prev) =>
+                                                                                    prev.map((m) => (m.id === msg.id ? { ...m, showTranslated: true } : m))
+                                                                                );
+                                                                            } else {
+                                                                                setMessages((prev) =>
+                                                                                    prev.map((m) => (m.id === msg.id ? { ...m, isTranslating: true } : m))
+                                                                                );
+                                                                                const tText = await translateText(msg.content, i18n.language);
 
-                                                                            setMessages((prev) =>
-                                                                                prev.map((m) =>
-                                                                                    m.id === msg.id
-                                                                                        ? { ...m, translatedText: tText, showTranslated: true, isTranslating: false }
-                                                                                        : m
-                                                                                )
-                                                                            );
-                                                                        }
-                                                                    }}
-                                                                    sx={{
-                                                                        fontSize: "0.68rem",
-                                                                        fontWeight: 800,
-                                                                        py: 0,
-                                                                        px: 0.6,
-                                                                        color: isMine ? "rgba(255,255,255,0.85)" : "primary.main",
-                                                                        textTransform: "none",
-                                                                    }}
-                                                                >
-                                                                    {msg.isTranslating
-                                                                        ? t("chat_translating", "Translating…")
-                                                                        : msg.showTranslated
-                                                                            ? t("chat_show_original", "Show original")
-                                                                            : t("chat_translate_btn", "Translate")}
-                                                                </Button>
+                                                                                if (tText.trim().toLowerCase() === msg.content.trim().toLowerCase()) {
+                                                                                    alert(t("chat_already_in_language", "Message is already in this language."));
+                                                                                    setMessages((prev) =>
+                                                                                        prev.map((m) => (m.id === msg.id ? { ...m, isTranslating: false } : m))
+                                                                                    );
+                                                                                    return;
+                                                                                }
+
+                                                                                setMessages((prev) =>
+                                                                                    prev.map((m) =>
+                                                                                        m.id === msg.id
+                                                                                            ? { ...m, translatedText: tText, showTranslated: true, isTranslating: false }
+                                                                                            : m
+                                                                                    )
+                                                                                );
+                                                                            }
+                                                                        }}
+                                                                        sx={{
+                                                                            p: 0.6,
+                                                                            borderRadius: 2,
+                                                                            bgcolor: msg.showTranslated
+                                                                                ? isMine
+                                                                                    ? "rgba(255, 255, 255, 0.3)"
+                                                                                    : "primary.main"
+                                                                                : "transparent",
+                                                                            color: msg.showTranslated
+                                                                                ? "white"
+                                                                                : isMine
+                                                                                    ? "rgba(255, 255, 255, 0.85)"
+                                                                                    : "primary.main",
+                                                                            boxShadow: msg.showTranslated ? 1 : 0,
+                                                                            transition: "all 0.15s ease",
+                                                                            "&:hover": {
+                                                                                bgcolor: msg.showTranslated
+                                                                                    ? isMine
+                                                                                        ? "rgba(255, 255, 255, 0.4)"
+                                                                                        : "primary.dark"
+                                                                                    : isMine
+                                                                                        ? "rgba(255, 255, 255, 0.2)"
+                                                                                        : "action.hover",
+                                                                            },
+                                                                        }}
+                                                                    >
+                                                                        {msg.isTranslating ? (
+                                                                            <CircularProgress size={14} color="inherit" />
+                                                                        ) : (
+                                                                            <TranslateIcon sx={{ fontSize: 16 }} />
+                                                                        )}
+                                                                    </IconButton>
+                                                                </Tooltip>
                                                             </Box>
                                                         )}
 
