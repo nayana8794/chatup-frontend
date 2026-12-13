@@ -868,8 +868,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             </Typography>
                                                         )}
 
-                                                        {/* Translation Icon Button (Active Pressed Effect) */}
-                                                        {!isMsgDeleted && (
+                                                        {/* Translation Icon Button (Received messages only - !isMine) */}
+                                                        {!isMsgDeleted && !isMine && (
                                                             <Box sx={{ mt: 0.5, display: "flex", justifyContent: "flex-end" }}>
                                                                 <Tooltip title={msg.showTranslated ? t("chat_show_original", "Show original") : t("chat_translate_btn", "Translate")}>
                                                                     <IconButton
@@ -910,26 +910,12 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                         sx={{
                                                                             p: 0.6,
                                                                             borderRadius: 2,
-                                                                            bgcolor: msg.showTranslated
-                                                                                ? isMine
-                                                                                    ? "rgba(255, 255, 255, 0.3)"
-                                                                                    : "primary.main"
-                                                                                : "transparent",
-                                                                            color: msg.showTranslated
-                                                                                ? "white"
-                                                                                : isMine
-                                                                                    ? "rgba(255, 255, 255, 0.85)"
-                                                                                    : "primary.main",
+                                                                            bgcolor: msg.showTranslated ? "primary.main" : "transparent",
+                                                                            color: msg.showTranslated ? "white" : "primary.main",
                                                                             boxShadow: msg.showTranslated ? 1 : 0,
                                                                             transition: "all 0.15s ease",
                                                                             "&:hover": {
-                                                                                bgcolor: msg.showTranslated
-                                                                                    ? isMine
-                                                                                        ? "rgba(255, 255, 255, 0.4)"
-                                                                                        : "primary.dark"
-                                                                                    : isMine
-                                                                                        ? "rgba(255, 255, 255, 0.2)"
-                                                                                        : "action.hover",
+                                                                                bgcolor: msg.showTranslated ? "primary.dark" : "action.hover",
                                                                             },
                                                                         }}
                                                                     >
