@@ -1,4 +1,4 @@
-// chatup/frontend/src/pages/Chat.tsx (Updated with Above/Below Bubble Positioning)
+// chatup/frontend/src/pages/Chat.tsx
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
     Container,
@@ -34,6 +34,7 @@ import PersonAddAltIcon from "@mui/icons-material/PersonAddAlt";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import BlockIcon from "@mui/icons-material/Block";
+import ReplyIcon from "@mui/icons-material/Reply";
 import CloseIcon from "@mui/icons-material/Close";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
@@ -63,6 +64,8 @@ interface ChatMessage {
     edited_at?: string | null;
     is_deleted?: boolean;
     reactions?: Record<string, string[]>;
+    reply_to_id?: string | null;
+    reply_snippet?: string | null;
 }
 
 interface Member {
@@ -100,6 +103,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [activeRoom, setActiveRoom] = useState<ChatRoom | null>(null);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [messageInput, setMessageInput] = useState("");
+    const [replyingToMsg, setReplyingToMsg] = useState<ChatMessage | null>(null);
+
     const [loadingRooms, setLoadingRooms] = useState(true);
     const [loadingMessages, setLoadingMessages] = useState(false);
 
@@ -107,7 +112,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [members, setMembers] = useState<Member[]>([]);
     const [showMobileChat, setShowMobileChat] = useState(false);
 
-    // Message Action Sheet states (Instead of MUI Menu, using explicit popup)
+    // Message Action Sheet states
     const [selectedMsgForAction, setSelectedMsgForAction] = useState<ChatMessage | null>(null);
     const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
     const [editContentInput, setEditContentInput] = useState("");
@@ -232,6 +237,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         is_deleted: true,
                                         content: "This message was deleted",
                                         reactions: {},
+                                        reply_to_id: null,
+                                        reply_snippet: null,
                                     }
                                     : m
                             )
@@ -261,6 +268,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             edited_at: data.edited_at,
                             is_deleted: data.is_deleted || false,
                             reactions: data.reactions || {},
+                            reply_to_id: data.reply_to_id || null,
+                            reply_snippet: data.reply_snippet || null,
                         };
 
                         setMessages((prev) => {
@@ -306,13 +315,19 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         const text = messageInput.trim();
         if (!text || !activeRoom) return;
 
+        const payloadData: any = {
+            content: text,
+            reply_to_id: replyingToMsg ? replyingToMsg.id : undefined,
+        };
+
         setMessageInput("");
+        setReplyingToMsg(null);
 
         if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-            socketRef.current.send(JSON.stringify({ content: text }));
+            socketRef.current.send(JSON.stringify(payloadData));
         } else {
             try {
-                await apiClient.post(`/chat/rooms/${activeRoom.id}/messages`, { content: text });
+                await apiClient.post(`/chat/rooms/${activeRoom.id}/messages`, payloadData);
             } catch (err) {
                 console.error("Failed to send message via HTTP fallback", err);
             }
@@ -768,7 +783,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                         </Paper>
                                                     )}
 
-                                                    {/* Message Bubble (Tap opens action state above/below) */}
+                                                    {/* Message Bubble */}
                                                     <Paper
                                                         elevation={1}
                                                         onClick={() => {
@@ -801,6 +816,27 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             transition: "all 0.15s ease",
                                                         }}
                                                     >
+                                                        {/* Quoted Reply Snippet Preview inside Bubble */}
+                                                        {msg.reply_snippet && (
+                                                            <Box
+                                                                sx={{
+                                                                    mb: 1,
+                                                                    p: 1,
+                                                                    borderRadius: 2,
+                                                                    bgcolor: isMine ? "rgba(0,0,0,0.2)" : "rgba(0,0,0,0.06)",
+                                                                    borderLeft: "4px solid",
+                                                                    borderLeftColor: isMine ? "#F2A900" : "primary.main",
+                                                                }}
+                                                            >
+                                                                <Typography variant="caption" sx={{ fontWeight: 800, display: "block", color: isMine ? "#F2A900" : "primary.main" }}>
+                                                                    Replying to message
+                                                                </Typography>
+                                                                <Typography variant="body2" noWrap sx={{ opacity: 0.9, fontSize: "0.85rem" }}>
+                                                                    {msg.reply_snippet}
+                                                                </Typography>
+                                                            </Box>
+                                                        )}
+
                                                         {isMsgDeleted ? (
                                                             <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, fontStyle: "italic" }}>
                                                                 <BlockIcon fontSize="small" color="disabled" />
@@ -847,7 +883,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                         </Box>
                                                     </Paper>
 
-                                                    {/* ================= BELOW BUBBLE: EDIT & DELETE ACTIONS ================= */}
+                                                    {/* ================= BELOW BUBBLE: REPLY, EDIT & DELETE ACTIONS ================= */}
                                                     {isSelectedForAction && !isMsgDeleted && (
                                                         <Paper
                                                             elevation={4}
@@ -859,16 +895,29 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                 zIndex: 30,
                                                                 bgcolor: "background.paper",
                                                                 borderRadius: "16px",
-                                                                px: 1.5,
-                                                                py: 0.6,
+                                                                px: 1.2,
+                                                                py: 0.4,
                                                                 display: "flex",
                                                                 alignItems: "center",
-                                                                gap: 1.5,
+                                                                gap: 1,
                                                                 border: "1.5px solid",
                                                                 borderColor: "divider",
                                                                 boxShadow: "0 8px 24px rgba(0,0,0,0.18)",
                                                             }}
                                                         >
+                                                            <Button
+                                                                size="small"
+                                                                startIcon={<ReplyIcon fontSize="small" />}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setReplyingToMsg(msg);
+                                                                    setSelectedMsgForAction(null);
+                                                                }}
+                                                                sx={{ fontWeight: 800, fontSize: "0.75rem", textTransform: "none", py: 0.2 }}
+                                                            >
+                                                                {t("chat_reply_action", "Reply")}
+                                                            </Button>
+
                                                             {String(msg.sender_id).toLowerCase() === currentUserIdStr && (
                                                                 <Button
                                                                     size="small"
@@ -877,7 +926,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                         e.stopPropagation();
                                                                         handleOpenEditModal();
                                                                     }}
-                                                                    sx={{ fontWeight: 800, fontSize: "0.78rem", textTransform: "none", py: 0.2 }}
+                                                                    sx={{ fontWeight: 800, fontSize: "0.75rem", textTransform: "none", py: 0.2 }}
                                                                 >
                                                                     {t("chat_edit_action", "Edit")}
                                                                 </Button>
@@ -892,7 +941,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                         e.stopPropagation();
                                                                         handleDeleteMessage();
                                                                     }}
-                                                                    sx={{ fontWeight: 800, fontSize: "0.78rem", textTransform: "none", py: 0.2 }}
+                                                                    sx={{ fontWeight: 800, fontSize: "0.75rem", textTransform: "none", py: 0.2 }}
                                                                 >
                                                                     {t("chat_delete_action", "Delete")}
                                                                 </Button>
@@ -907,7 +956,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                 display: "flex",
                                                                 flexWrap: "wrap",
                                                                 gap: 0.6,
-                                                                mt: isSelectedForAction ? 3.5 : 0.6, // Add margin if action bar is open below
+                                                                mt: isSelectedForAction ? 3.5 : 0.6,
                                                                 justifyContent: isMine ? "flex-end" : "flex-start",
                                                                 transition: "margin 0.15s ease",
                                                             }}
@@ -948,6 +997,34 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             )}
                             <div ref={messagesEndRef} />
                         </Box>
+
+                        {/* Reply Preview Bar */}
+                        {replyingToMsg && (
+                            <Box
+                                sx={{
+                                    px: 2,
+                                    py: 1,
+                                    bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.06)" : "grey.200",
+                                    borderTop: "1px solid",
+                                    borderColor: "divider",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "space-between",
+                                }}
+                            >
+                                <Box sx={{ borderLeft: "4px solid", borderLeftColor: "primary.main", pl: 1.5, minWidth: 0 }}>
+                                    <Typography variant="caption" sx={{ fontWeight: 800, color: "primary.main", display: "block" }}>
+                                        Replying to {replyingToMsg.sender_name}
+                                    </Typography>
+                                    <Typography variant="body2" noWrap sx={{ fontSize: "0.85rem", opacity: 0.85 }}>
+                                        {replyingToMsg.content}
+                                    </Typography>
+                                </Box>
+                                <IconButton size="small" onClick={() => setReplyingToMsg(null)}>
+                                    <CloseIcon fontSize="small" />
+                                </IconButton>
+                            </Box>
+                        )}
 
                         {/* Modern Input Bar */}
                         <Box
