@@ -1,4 +1,4 @@
-// chatup/frontend/src/pages/Chat.tsx
+// chatup/frontend/src/pages/Chat.tsx (Updated with Above/Below Bubble Positioning)
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
     Container,
@@ -21,8 +21,6 @@ import {
     DialogContent,
     DialogActions,
     Badge,
-    Menu,
-    MenuItem,
     useMediaQuery,
     useTheme,
 } from "@mui/material";
@@ -36,6 +34,7 @@ import PersonAddAltIcon from "@mui/icons-material/PersonAddAlt";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import BlockIcon from "@mui/icons-material/Block";
+import CloseIcon from "@mui/icons-material/Close";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
@@ -108,8 +107,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [members, setMembers] = useState<Member[]>([]);
     const [showMobileChat, setShowMobileChat] = useState(false);
 
-    // Message Action Menu & Edit Dialog states
-    const [actionAnchorEl, setActionAnchorEl] = useState<null | HTMLElement>(null);
+    // Message Action Sheet states (Instead of MUI Menu, using explicit popup)
     const [selectedMsgForAction, setSelectedMsgForAction] = useState<ChatMessage | null>(null);
     const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
     const [editContentInput, setEditContentInput] = useState("");
@@ -322,7 +320,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     };
 
     const handleToggleReaction = async (messageId: string, emoji: string) => {
-        setActionAnchorEl(null);
+        setSelectedMsgForAction(null);
         try {
             await apiClient.post(`/chat/messages/${messageId}/react`, { emoji });
         } catch (err) {
@@ -334,7 +332,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         if (!selectedMsgForAction) return;
         setEditingMessage(selectedMsgForAction);
         setEditContentInput(selectedMsgForAction.content);
-        setActionAnchorEl(null);
+        setSelectedMsgForAction(null);
     };
 
     const handleSaveEditedMessage = async () => {
@@ -357,7 +355,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         if (!window.confirm(confirmMsg)) return;
 
         const msgId = selectedMsgForAction.id;
-        setActionAnchorEl(null);
+        setSelectedMsgForAction(null);
         try {
             await apiClient.delete(`/chat/messages/${msgId}`);
         } catch (err: any) {
@@ -652,6 +650,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         String(msg.sender_id).toLowerCase() === currentUserIdStr;
 
                                     const isMsgDeleted = Boolean(msg.is_deleted);
+                                    const isSelectedForAction = selectedMsgForAction?.id === msg.id;
 
                                     const currentDateKey = parseMessageDateKey(msg.created_at);
                                     const prevDateKey =
@@ -716,13 +715,65 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                         maxWidth: { xs: "92%", sm: "70%" },
                                                     }}
                                                 >
-                                                    {/* Message Bubble (Tap anywhere opens Action Sheet with Quick Emojis, Edit, Delete) */}
+                                                    {/* ================= ABOVE BUBBLE: EMOJI REACTIONS BAR ================= */}
+                                                    {isSelectedForAction && !isMsgDeleted && (
+                                                        <Paper
+                                                            elevation={4}
+                                                            sx={{
+                                                                position: "absolute",
+                                                                top: -46,
+                                                                right: isMine ? 0 : "auto",
+                                                                left: isMine ? "auto" : 0,
+                                                                zIndex: 30,
+                                                                bgcolor: "background.paper",
+                                                                borderRadius: "24px",
+                                                                px: 1.2,
+                                                                py: 0.5,
+                                                                display: "flex",
+                                                                alignItems: "center",
+                                                                gap: 0.6,
+                                                                border: "1.5px solid",
+                                                                borderColor: "primary.main",
+                                                                boxShadow: "0 8px 24px rgba(0,0,0,0.18)",
+                                                            }}
+                                                        >
+                                                            {QUICK_EMOJIS.map((emoji) => (
+                                                                <IconButton
+                                                                    key={emoji}
+                                                                    size="small"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleToggleReaction(msg.id, emoji);
+                                                                    }}
+                                                                    sx={{
+                                                                        fontSize: "1.25rem",
+                                                                        p: 0.5,
+                                                                        transition: "transform 0.15s",
+                                                                        "&:hover": { transform: "scale(1.3)" },
+                                                                    }}
+                                                                >
+                                                                    {emoji}
+                                                                </IconButton>
+                                                            ))}
+                                                            <IconButton
+                                                                size="small"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setSelectedMsgForAction(null);
+                                                                }}
+                                                                sx={{ p: 0.4, ml: 0.5, color: "text.secondary" }}
+                                                            >
+                                                                <CloseIcon fontSize="small" />
+                                                            </IconButton>
+                                                        </Paper>
+                                                    )}
+
+                                                    {/* Message Bubble (Tap opens action state above/below) */}
                                                     <Paper
                                                         elevation={1}
-                                                        onClick={(e) => {
+                                                        onClick={() => {
                                                             if (!isMsgDeleted) {
-                                                                setSelectedMsgForAction(msg);
-                                                                setActionAnchorEl(e.currentTarget);
+                                                                setSelectedMsgForAction(isSelectedForAction ? null : msg);
                                                             }
                                                         }}
                                                         sx={{
@@ -740,11 +791,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                 : isMine
                                                                     ? "white"
                                                                     : "text.primary",
-                                                            border: "1px solid",
-                                                            borderColor: isMsgDeleted || isMine ? "transparent" : "divider",
+                                                            border: "1.5px solid",
+                                                            borderColor: isSelectedForAction
+                                                                ? "primary.main"
+                                                                : isMsgDeleted || isMine
+                                                                    ? "transparent"
+                                                                    : "divider",
                                                             cursor: !isMsgDeleted ? "pointer" : "default",
-                                                            transition: "filter 0.15s ease",
-                                                            "&:hover": { filter: !isMsgDeleted ? "brightness(0.97)" : "none" },
+                                                            transition: "all 0.15s ease",
                                                         }}
                                                     >
                                                         {isMsgDeleted ? (
@@ -793,6 +847,59 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                         </Box>
                                                     </Paper>
 
+                                                    {/* ================= BELOW BUBBLE: EDIT & DELETE ACTIONS ================= */}
+                                                    {isSelectedForAction && !isMsgDeleted && (
+                                                        <Paper
+                                                            elevation={4}
+                                                            sx={{
+                                                                position: "absolute",
+                                                                bottom: -46,
+                                                                right: isMine ? 0 : "auto",
+                                                                left: isMine ? "auto" : 0,
+                                                                zIndex: 30,
+                                                                bgcolor: "background.paper",
+                                                                borderRadius: "16px",
+                                                                px: 1.5,
+                                                                py: 0.6,
+                                                                display: "flex",
+                                                                alignItems: "center",
+                                                                gap: 1.5,
+                                                                border: "1.5px solid",
+                                                                borderColor: "divider",
+                                                                boxShadow: "0 8px 24px rgba(0,0,0,0.18)",
+                                                            }}
+                                                        >
+                                                            {String(msg.sender_id).toLowerCase() === currentUserIdStr && (
+                                                                <Button
+                                                                    size="small"
+                                                                    startIcon={<EditIcon fontSize="small" />}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleOpenEditModal();
+                                                                    }}
+                                                                    sx={{ fontWeight: 800, fontSize: "0.78rem", textTransform: "none", py: 0.2 }}
+                                                                >
+                                                                    {t("chat_edit_action", "Edit")}
+                                                                </Button>
+                                                            )}
+
+                                                            {(String(msg.sender_id).toLowerCase() === currentUserIdStr || isModerator) && (
+                                                                <Button
+                                                                    size="small"
+                                                                    color="error"
+                                                                    startIcon={<DeleteIcon fontSize="small" />}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleDeleteMessage();
+                                                                    }}
+                                                                    sx={{ fontWeight: 800, fontSize: "0.78rem", textTransform: "none", py: 0.2 }}
+                                                                >
+                                                                    {t("chat_delete_action", "Delete")}
+                                                                </Button>
+                                                            )}
+                                                        </Paper>
+                                                    )}
+
                                                     {/* Reactions Display Chips */}
                                                     {activeReactions.length > 0 && !isMsgDeleted && (
                                                         <Box
@@ -800,8 +907,9 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                 display: "flex",
                                                                 flexWrap: "wrap",
                                                                 gap: 0.6,
-                                                                mt: 0.6,
+                                                                mt: isSelectedForAction ? 3.5 : 0.6, // Add margin if action bar is open below
                                                                 justifyContent: isMine ? "flex-end" : "flex-start",
+                                                                transition: "margin 0.15s ease",
                                                             }}
                                                         >
                                                             {activeReactions.map(([emoji, uids]) => {
@@ -890,71 +998,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     </Box>
                 )}
             </Paper>
-
-            {/* Message Action Menu (Quick Emojis + Edit + Delete) */}
-            <Menu
-                anchorEl={actionAnchorEl}
-                open={Boolean(actionAnchorEl)}
-                onClose={() => setActionAnchorEl(null)}
-                sx={{
-                    "& .MuiMenu-paper": {
-                        borderRadius: "16px",
-                        p: 1,
-                        boxShadow: "0 10px 30px rgba(0,0,0,0.18)",
-                        border: "1px solid",
-                        borderColor: "divider",
-                    },
-                }}
-            >
-                {/* Quick Emoji Reaction Row */}
-                <Box
-                    sx={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        px: 1,
-                        py: 0.8,
-                        mb: 0.5,
-                        bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.06)" : "grey.100",
-                        borderRadius: 3,
-                    }}
-                >
-                    {QUICK_EMOJIS.map((emoji) => (
-                        <IconButton
-                            key={emoji}
-                            size="small"
-                            onClick={() => {
-                                if (selectedMsgForAction) {
-                                    handleToggleReaction(selectedMsgForAction.id, emoji);
-                                }
-                            }}
-                            sx={{
-                                fontSize: "1.35rem",
-                                p: 0.5,
-                                transition: "transform 0.15s",
-                                "&:hover": { transform: "scale(1.25)" },
-                            }}
-                        >
-                            {emoji}
-                        </IconButton>
-                    ))}
-                </Box>
-
-                {selectedMsgForAction &&
-                    String(selectedMsgForAction.sender_id).toLowerCase() === currentUserIdStr && (
-                        <MenuItem onClick={handleOpenEditModal} sx={{ gap: 1.5, fontWeight: 700, borderRadius: 2, py: 1.2 }}>
-                            <EditIcon fontSize="small" color="primary" />
-                            {t("chat_edit_action", "Edit Message")}
-                        </MenuItem>
-                    )}
-
-                {selectedMsgForAction &&
-                    (String(selectedMsgForAction.sender_id).toLowerCase() === currentUserIdStr || isModerator) && (
-                        <MenuItem onClick={handleDeleteMessage} sx={{ gap: 1.5, fontWeight: 700, color: "error.main", borderRadius: 2, py: 1.2 }}>
-                            <DeleteIcon fontSize="small" />
-                            {t("chat_delete_action", "Delete Message")}
-                        </MenuItem>
-                    )}
-            </Menu>
 
             {/* Modal: Edit Message */}
             <Dialog
