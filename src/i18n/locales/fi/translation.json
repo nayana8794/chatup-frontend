@@ -902,5 +902,8 @@
     "chat_edit_modal_title": "Muokkaa viestiä",
     "chat_edit_failed": "Viestin muokkaus epäonnistui",
     "chat_delete_failed": "Viestin poistaminen epäonnistui",
-    "chat_confirm_delete_msg": "Poistetaanko tämä viesti?"
+    "chat_confirm_delete_msg": "Poistetaanko tämä viesti?",
+    "chat_translate_btn": "Käännä",
+    "chat_show_original": "Näytä alkuperäinen",
+    "chat_translating": "Käännetään…"
 }

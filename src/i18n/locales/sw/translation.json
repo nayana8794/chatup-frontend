@@ -903,5 +903,8 @@
     "chat_edit_modal_title": "Redigera meddelande",
     "chat_edit_failed": "Kunde inte redigera meddelandet",
     "chat_delete_failed": "Kunde inte ta bort meddelandet",
-    "chat_confirm_delete_msg": "Vill du ta bort det här meddelandet?"
+    "chat_confirm_delete_msg": "Vill du ta bort det här meddelandet?",
+    "chat_translate_btn": "Översätt",
+    "chat_show_original": "Visa original",
+    "chat_translating": "Översätter…"
 }

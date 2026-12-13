@@ -901,5 +901,8 @@
     "chat_edit_modal_title": "Edit Message",
     "chat_edit_failed": "Failed to edit message",
     "chat_delete_failed": "Failed to delete message",
-    "chat_confirm_delete_msg": "Delete this message?"
+    "chat_confirm_delete_msg": "Delete this message?",
+    "chat_translate_btn": "Translate",
+    "chat_show_original": "Show original",
+    "chat_translating": "Translating…"
 }

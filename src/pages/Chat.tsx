@@ -36,12 +36,14 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import BlockIcon from "@mui/icons-material/Block";
 import ReplyIcon from "@mui/icons-material/Reply";
 import CloseIcon from "@mui/icons-material/Close";
+import TranslateIcon from "@mui/icons-material/Translate";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
 import apiClient from "../api/client";
 import { playNotificationChime } from "../utils/sound";
 import { SECURE_WS_URL } from "../config";
+import { translateText } from "../utils/translator";
 
 interface ChatRoom {
     id: string;
@@ -66,6 +68,9 @@ interface ChatMessage {
     reactions?: Record<string, string[]>;
     reply_to_id?: string | null;
     reply_snippet?: string | null;
+    translatedText?: string | null;
+    isTranslating?: boolean;
+    showTranslated?: boolean;
 }
 
 interface Member {
@@ -77,7 +82,7 @@ interface Member {
 const QUICK_EMOJIS = ["👍", "❤️", "👏", "😂", "🎉", "🔥"];
 
 export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const { user } = useAuth();
     const { refreshUnread } = useRealtime();
     const theme = useTheme();
@@ -854,11 +859,60 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                     whiteSpace: "pre-wrap",
                                                                 }}
                                                             >
-                                                                {msg.content}
+                                                                {msg.showTranslated ? msg.translatedText : msg.content}
                                                             </Typography>
                                                         )}
 
-                                                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.8, mt: 0.6 }}>
+                                                        {/* Translation Button */}
+                                                        {!isMsgDeleted && (
+                                                            <Box sx={{ mt: 0.6, display: "flex", justifyContent: "flex-end" }}>
+                                                                <Button
+                                                                    size="small"
+                                                                    variant="text"
+                                                                    startIcon={<TranslateIcon sx={{ fontSize: 13 }} />}
+                                                                    onClick={async (e) => {
+                                                                        e.stopPropagation();
+                                                                        if (msg.showTranslated) {
+                                                                            setMessages((prev) =>
+                                                                                prev.map((m) => (m.id === msg.id ? { ...m, showTranslated: false } : m))
+                                                                            );
+                                                                        } else if (msg.translatedText) {
+                                                                            setMessages((prev) =>
+                                                                                prev.map((m) => (m.id === msg.id ? { ...m, showTranslated: true } : m))
+                                                                            );
+                                                                        } else {
+                                                                            setMessages((prev) =>
+                                                                                prev.map((m) => (m.id === msg.id ? { ...m, isTranslating: true } : m))
+                                                                            );
+                                                                            const tText = await translateText(msg.content, i18n.language);
+                                                                            setMessages((prev) =>
+                                                                                prev.map((m) =>
+                                                                                    m.id === msg.id
+                                                                                        ? { ...m, translatedText: tText, showTranslated: true, isTranslating: false }
+                                                                                        : m
+                                                                                )
+                                                                            );
+                                                                        }
+                                                                    }}
+                                                                    sx={{
+                                                                        fontSize: "0.68rem",
+                                                                        fontWeight: 800,
+                                                                        py: 0,
+                                                                        px: 0.6,
+                                                                        color: isMine ? "rgba(255,255,255,0.85)" : "primary.main",
+                                                                        textTransform: "none",
+                                                                    }}
+                                                                >
+                                                                    {msg.isTranslating
+                                                                        ? t("chat_translating", "Translating…")
+                                                                        : msg.showTranslated
+                                                                            ? t("chat_show_original", "Show original")
+                                                                            : t("chat_translate_btn", "Translate")}
+                                                                </Button>
+                                                            </Box>
+                                                        )}
+
+                                                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.8, mt: 0.4 }}>
                                                             {msg.is_edited && !isMsgDeleted && (
                                                                 <Typography
                                                                     variant="caption"

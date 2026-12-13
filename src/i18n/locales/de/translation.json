@@ -886,5 +886,8 @@
     "chat_edit_modal_title": "Nachricht bearbeiten",
     "chat_edit_failed": "Nachricht konnte nicht bearbeitet werden",
     "chat_delete_failed": "Nachricht konnte nicht gelöscht werden",
-    "chat_confirm_delete_msg": "Diese Nachricht löschen?"
+    "chat_confirm_delete_msg": "Diese Nachricht löschen?",
+    "chat_translate_btn": "Übersetzen",
+    "chat_show_original": "Original anzeigen",
+    "chat_translating": "Wird übersetzt…"
 }
