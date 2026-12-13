@@ -35,7 +35,7 @@ import PersonIcon from "@mui/icons-material/Person";
 import PersonAddAltIcon from "@mui/icons-material/PersonAddAlt";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import EditIcon from "@mui/icons-material/Edit";
-import DeleteOutlineIcon from "@mui/icons-material/Delete";
+import DeleteIcon from "@mui/icons-material/Delete";
 import BlockIcon from "@mui/icons-material/Block";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
@@ -402,7 +402,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         onBack();
     };
 
-    // Helper: Format Date Separators (Today, Yesterday, or formatted date string)
     const getDateSeparatorLabel = (dateStr: string) => {
         const d = new Date(dateStr.endsWith("Z") ? dateStr : dateStr + "Z");
         const today = new Date();
@@ -436,7 +435,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const currentUserIdStr = String(user?.user_id || "").toLowerCase();
 
     return (
-        <Container maxWidth="xl" sx={{ py: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
+        <Container maxWidth="xl" sx={{ py: { xs: 1.5, sm: 3 }, px: { xs: 1, sm: 3 } }}>
             {/* Header Bar */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
@@ -444,14 +443,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 sx={{
                     justifyContent: "space-between",
                     alignItems: { xs: "stretch", sm: "center" },
-                    mb: 3,
+                    mb: 2.5,
                 }}
             >
                 <Button
                     startIcon={<ArrowBackIcon />}
                     onClick={handleBackToDashboard}
                     variant="outlined"
-                    sx={{ fontWeight: "bold", minHeight: 48 }}
+                    sx={{ fontWeight: "bold", minHeight: 46, borderRadius: 2.5 }}
                 >
                     {t("back_to_dashboard")}
                 </Button>
@@ -459,9 +458,9 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 <Typography
                     variant="h5"
                     sx={{
-                        fontWeight: 800,
+                        fontWeight: 900,
                         textAlign: { xs: "center", sm: "left" },
-                        color: "text.primary",
+                        color: "primary.main",
                     }}
                 >
                     💬 {t("chat_title")}
@@ -473,7 +472,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         color="primary"
                         startIcon={<PersonAddAltIcon />}
                         onClick={handleOpenUserList}
-                        sx={{ fontWeight: "bold", minHeight: 48 }}
+                        sx={{ fontWeight: "bold", minHeight: 46, borderRadius: 2.5 }}
                     >
                         {t("start_chat_with")}
                     </Button>
@@ -483,12 +482,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             </Stack>
 
             <Paper
-                elevation={3}
+                elevation={4}
                 sx={{
-                    height: { xs: "calc(100vh - 200px)", sm: "75vh" },
-                    borderRadius: 3,
+                    height: { xs: "calc(100vh - 170px)", sm: "78vh" },
+                    borderRadius: 4,
                     overflow: "hidden",
                     display: "flex",
+                    border: "1px solid",
+                    borderColor: "divider",
                 }}
             >
                 {/* ================= LEFT COLUMN: CHANNELS & UNREAD BADGES ================= */}
@@ -504,7 +505,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         }}
                     >
                         <Box sx={{ p: 2, bgcolor: "grey.100" }}>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "text.primary", display: "flex", alignItems: "center", gap: 1 }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 900, color: "primary.main", display: "flex", alignItems: "center", gap: 1 }}>
                                 <ChatUpLogo size={26} useClubCrest /> Channels & Chats
                             </Typography>
                         </Box>
@@ -516,7 +517,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 <CircularProgress size={36} />
                             </Box>
                         ) : (
-                            <List sx={{ flex: 1, overflowY: "auto", p: 1 }}>
+                            <List sx={{ flex: 1, overflowY: "auto", p: 1.2 }}>
                                 {rooms.map((room) => {
                                     const isSelected = activeRoom?.id === room.id;
                                     return (
@@ -525,8 +526,10 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                             selected={isSelected}
                                             onClick={() => selectRoom(room)}
                                             sx={{
-                                                borderRadius: 2,
-                                                mb: 0.5,
+                                                borderRadius: 3,
+                                                mb: 0.8,
+                                                py: 1.2,
+                                                px: 2,
                                                 "&.Mui-selected": { bgcolor: "primary.main", color: "white" },
                                                 "&.Mui-selected:hover": { bgcolor: "primary.dark" },
                                             }}
@@ -542,14 +545,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                             </ListItemIcon>
                                             <ListItemText
                                                 primary={
-                                                    <Typography sx={{ fontWeight: isSelected ? 800 : 600, fontSize: "1rem" }}>
+                                                    <Typography sx={{ fontWeight: isSelected ? 900 : 700, fontSize: "1rem" }}>
                                                         {room.name}
                                                     </Typography>
                                                 }
                                                 secondary={
                                                     <Typography
                                                         noWrap
-                                                        sx={{ color: isSelected ? "grey.300" : "text.secondary", fontSize: "0.85rem" }}
+                                                        sx={{ color: isSelected ? "grey.200" : "text.secondary", fontSize: "0.82rem", mt: 0.2 }}
                                                     >
                                                         {room.last_message || "No messages yet"}
                                                     </Typography>
@@ -561,8 +564,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                     color="error"
                                                     sx={{
                                                         "& .MuiBadge-badge": {
-                                                            fontWeight: "bold",
-                                                            fontSize: "0.8rem",
+                                                            fontWeight: 900,
+                                                            fontSize: "0.75rem",
                                                             height: 20,
                                                             minWidth: 20,
                                                         },
@@ -584,13 +587,15 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             flex: 1,
                             display: "flex",
                             flexDirection: "column",
-                            bgcolor: theme.palette.mode === "dark" ? "#181818" : "#F4F6F8",
+                            bgcolor: theme.palette.mode === "dark" ? "#121212" : "#F8FAFC",
+                            minWidth: 0,
                         }}
                     >
                         {/* Conversation Header */}
                         <Box
                             sx={{
-                                p: 2,
+                                px: 2.5,
+                                py: 1.8,
                                 bgcolor: "background.paper",
                                 borderBottom: "1px solid",
                                 borderColor: "divider",
@@ -605,12 +610,12 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 </IconButton>
                             )}
 
-                            <Box sx={{ flex: 1 }}>
-                                <Typography variant="h6" sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1 }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <Typography variant="h6" sx={{ fontWeight: 900, display: "flex", alignItems: "center", gap: 1 }} noWrap>
                                     {activeRoom?.room_type === "GENERAL" ? "📢 " : activeRoom?.room_type === "BOARD" ? "🔒 " : "👤 "}
                                     {activeRoom?.name}
                                 </Typography>
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
                                     {activeRoom?.room_type === "GENERAL"
                                         ? t("general_chat_desc")
                                         : activeRoom?.room_type === "BOARD"
@@ -621,7 +626,16 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         </Box>
 
                         {/* Messages List Area */}
-                        <Box sx={{ flex: 1, p: { xs: 1.5, sm: 3 }, overflowY: "auto", display: "flex", flexDirection: "column", gap: 1.5 }}>
+                        <Box
+                            sx={{
+                                flex: 1,
+                                p: { xs: 1.5, sm: 3 },
+                                overflowY: "auto",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 1,
+                            }}
+                        >
                             {loadingMessages ? (
                                 <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
                                     <CircularProgress size={36} />
@@ -642,7 +656,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     const canModify = !isMsgDeleted && isMine;
                                     const canDelete = !isMsgDeleted && (isMine || isModerator);
 
-                                    // Date Separator Check
                                     const currentDateKey = parseMessageDateKey(msg.created_at);
                                     const prevDateKey =
                                         index > 0 ? parseMessageDateKey(messages[index - 1].created_at) : null;
@@ -659,18 +672,17 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
                                     return (
                                         <React.Fragment key={msg.id}>
-                                            {/* WhatsApp-Style Date Separator Badge */}
                                             {showDateSeparator && (
-                                                <Box sx={{ display: "flex", justifyContent: "center", my: 1.5 }}>
+                                                <Box sx={{ display: "flex", justifyContent: "center", my: 2 }}>
                                                     <Chip
                                                         label={getDateSeparatorLabel(msg.created_at)}
                                                         size="small"
                                                         sx={{
-                                                            bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)",
+                                                            bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.06)",
                                                             color: "text.secondary",
                                                             fontWeight: 800,
-                                                            fontSize: "0.75rem",
-                                                            px: 1,
+                                                            fontSize: "0.72rem",
+                                                            px: 1.2,
                                                             height: 24,
                                                         }}
                                                     />
@@ -683,6 +695,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                     flexDirection: "column",
                                                     alignItems: isMine ? "flex-end" : "flex-start",
                                                     position: "relative",
+                                                    my: 0.5,
                                                     "&:hover .chat-hover-bar": {
                                                         opacity: 1,
                                                         pointerEvents: "auto",
@@ -690,8 +703,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                 }}
                                             >
                                                 {!isMine && (
-                                                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.5, ml: 1 }}>
-                                                        <Typography variant="caption" sx={{ fontWeight: 800, color: "text.primary", fontSize: "0.9rem" }}>
+                                                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mb: 0.4, ml: 1 }}>
+                                                        <Typography variant="caption" sx={{ fontWeight: 800, color: "text.primary", fontSize: "0.85rem" }}>
                                                             {msg.sender_name}
                                                         </Typography>
                                                         <Chip
@@ -699,7 +712,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             size="small"
                                                             color="primary"
                                                             variant="outlined"
-                                                            sx={{ height: 18, fontSize: "0.7rem", fontWeight: "bold" }}
+                                                            sx={{ height: 16, fontSize: "0.65rem", fontWeight: "bold" }}
                                                         />
                                                     </Box>
                                                 )}
@@ -707,33 +720,33 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                 <Box
                                                     sx={{
                                                         position: "relative",
-                                                        maxWidth: { xs: "88%", sm: "70%" },
+                                                        maxWidth: { xs: "90%", sm: "70%" },
                                                     }}
                                                 >
-                                                    {/* Hover Floating Action Bar (Reactions & Menu) */}
+                                                    {/* Floating Quick Action Bar */}
                                                     {!isMsgDeleted && (
                                                         <Paper
-                                                            elevation={3}
+                                                            elevation={4}
                                                             className="chat-hover-bar"
                                                             sx={{
                                                                 position: "absolute",
-                                                                top: -18,
-                                                                right: isMine ? "auto" : 0,
-                                                                left: isMine ? 0 : "auto",
-                                                                zIndex: 5,
+                                                                top: -22,
+                                                                right: isMine ? 0 : "auto",
+                                                                left: isMine ? "auto" : 0,
+                                                                zIndex: 10,
                                                                 opacity: { xs: 1, sm: 0 },
                                                                 pointerEvents: { xs: "auto", sm: "none" },
                                                                 transition: "opacity 0.15s ease",
                                                                 bgcolor: "background.paper",
-                                                                borderRadius: 4,
-                                                                px: 0.6,
-                                                                py: 0.2,
+                                                                borderRadius: 6,
+                                                                px: 0.8,
+                                                                py: 0.3,
                                                                 display: "flex",
                                                                 alignItems: "center",
-                                                                gap: 0.2,
+                                                                gap: 0.3,
                                                                 border: "1px solid",
                                                                 borderColor: "divider",
-                                                                boxShadow: 2,
+                                                                boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
                                                             }}
                                                         >
                                                             {QUICK_EMOJIS.map((emoji) => (
@@ -742,9 +755,9 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                     size="small"
                                                                     onClick={() => handleToggleReaction(msg.id, emoji)}
                                                                     sx={{
-                                                                        fontSize: "1.05rem",
-                                                                        p: 0.4,
-                                                                        "&:hover": { transform: "scale(1.2)" },
+                                                                        fontSize: "1.1rem",
+                                                                        p: 0.5,
+                                                                        "&:hover": { transform: "scale(1.25)" },
                                                                     }}
                                                                 >
                                                                     {emoji}
@@ -758,7 +771,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                         setSelectedMsgForAction(msg);
                                                                         setActionAnchorEl(e.currentTarget);
                                                                     }}
-                                                                    sx={{ p: 0.4, ml: 0.2 }}
+                                                                    sx={{ p: 0.5, ml: 0.3 }}
                                                                 >
                                                                     <MoreVertIcon fontSize="small" />
                                                                 </IconButton>
@@ -768,13 +781,13 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
                                                     {/* Message Bubble */}
                                                     <Paper
-                                                        elevation={2}
+                                                        elevation={1}
                                                         sx={{
                                                             p: { xs: 1.5, sm: 2 },
-                                                            borderRadius: isMine ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+                                                            borderRadius: isMine ? "20px 20px 4px 20px" : "20px 20px 20px 4px",
                                                             bgcolor: isMsgDeleted
                                                                 ? theme.palette.mode === "dark"
-                                                                    ? "rgba(255,255,255,0.06)"
+                                                                    ? "rgba(255,255,255,0.05)"
                                                                     : "grey.200"
                                                                 : isMine
                                                                     ? "primary.main"
@@ -784,7 +797,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                 : isMine
                                                                     ? "white"
                                                                     : "text.primary",
-                                                            boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+                                                            border: "1px solid",
+                                                            borderColor: isMsgDeleted || isMine ? "transparent" : "divider",
                                                         }}
                                                     >
                                                         {isMsgDeleted ? (
@@ -808,12 +822,12 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             </Typography>
                                                         )}
 
-                                                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.8, mt: 0.5 }}>
+                                                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.8, mt: 0.6 }}>
                                                             {msg.is_edited && !isMsgDeleted && (
                                                                 <Typography
                                                                     variant="caption"
                                                                     sx={{
-                                                                        fontSize: "0.7rem",
+                                                                        fontSize: "0.68rem",
                                                                         color: isMine ? "rgba(255,255,255,0.75)" : "text.secondary",
                                                                         fontStyle: "italic",
                                                                     }}
@@ -824,7 +838,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             <Typography
                                                                 variant="caption"
                                                                 sx={{
-                                                                    fontSize: "0.75rem",
+                                                                    fontSize: "0.72rem",
                                                                     color: isMine ? "grey.300" : "text.secondary",
                                                                 }}
                                                             >
@@ -840,7 +854,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                 display: "flex",
                                                                 flexWrap: "wrap",
                                                                 gap: 0.6,
-                                                                mt: 0.5,
+                                                                mt: 0.6,
                                                                 justifyContent: isMine ? "flex-end" : "flex-start",
                                                             }}
                                                         >
@@ -859,11 +873,12 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                             cursor: "pointer",
                                                                             bgcolor: isMyReaction
                                                                                 ? theme.palette.mode === "dark"
-                                                                                    ? "rgba(242, 169, 0, 0.3)"
+                                                                                    ? "rgba(242, 169, 0, 0.28)"
                                                                                     : "rgba(0, 47, 108, 0.12)"
                                                                                 : "background.paper",
                                                                             border: "1px solid",
                                                                             borderColor: isMyReaction ? "secondary.main" : "divider",
+                                                                            boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
                                                                             "&:hover": { transform: "scale(1.06)" },
                                                                         }}
                                                                     />
@@ -880,7 +895,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             <div ref={messagesEndRef} />
                         </Box>
 
-                        {/* Input Box */}
+                        {/* Modern Input Bar */}
                         <Box
                             component="form"
                             onSubmit={handleSendMessage}
@@ -900,7 +915,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 value={messageInput}
                                 onChange={(e) => setMessageInput(e.target.value)}
                                 sx={{
-                                    bgcolor: theme.palette.mode === "dark" ? "#242424" : "#F9FAFB",
+                                    bgcolor: theme.palette.mode === "dark" ? "#1e1e1e" : "#F8FAFC",
                                     borderRadius: 3,
                                     "& .MuiOutlinedInput-root": {
                                         borderRadius: 3,
@@ -908,22 +923,23 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     },
                                 }}
                             />
-                            <Button
+                            <IconButton
                                 type="submit"
-                                variant="contained"
                                 color="primary"
                                 disabled={!messageInput.trim()}
-                                endIcon={<SendIcon />}
                                 sx={{
-                                    minHeight: 52,
-                                    px: { xs: 2, sm: 3 },
+                                    width: 50,
+                                    height: 50,
+                                    bgcolor: "primary.main",
+                                    color: "white",
                                     borderRadius: 3,
-                                    fontWeight: 800,
-                                    fontSize: "1rem",
+                                    boxShadow: "0 4px 12px rgba(0,47,108,0.3)",
+                                    "&:hover": { bgcolor: "primary.dark" },
+                                    "&.Mui-disabled": { bgcolor: "action.disabledBackground", color: "action.disabled" },
                                 }}
                             >
-                                {t("send_btn")}
-                            </Button>
+                                <SendIcon />
+                            </IconButton>
                         </Box>
                     </Box>
                 )}
@@ -946,7 +962,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 {selectedMsgForAction &&
                     (String(selectedMsgForAction.sender_id).toLowerCase() === currentUserIdStr || isModerator) && (
                         <MenuItem onClick={handleDeleteMessage} sx={{ gap: 1.2, fontWeight: 700, color: "error.main" }}>
-                            <DeleteOutlineIcon fontSize="small" />
+                            <DeleteIcon fontSize="small" />
                             {t("chat_delete_action", "Delete Message")}
                         </MenuItem>
                     )}
