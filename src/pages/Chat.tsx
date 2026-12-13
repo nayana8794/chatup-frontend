@@ -134,6 +134,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         scrollToBottom();
     }, [messages]);
 
+    const prevMessagesLenRef = useRef(messages.length);
+    useEffect(() => {
+        if (messages.length > prevMessagesLenRef.current) {
+            scrollToBottom();
+        }
+        prevMessagesLenRef.current = messages.length;
+    }, [messages]);
+
     const markAsRead = useCallback(async (roomId: string) => {
         try {
             await apiClient.post(`/chat/rooms/${roomId}/read`);
@@ -885,6 +893,16 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                                 prev.map((m) => (m.id === msg.id ? { ...m, isTranslating: true } : m))
                                                                             );
                                                                             const tText = await translateText(msg.content, i18n.language);
+
+                                                                            // If already in same language, notify user gracefully
+                                                                            if (tText.trim().toLowerCase() === msg.content.trim().toLowerCase()) {
+                                                                                alert(t("chat_already_in_language", "Message is already in this language."));
+                                                                                setMessages((prev) =>
+                                                                                    prev.map((m) => (m.id === msg.id ? { ...m, isTranslating: false } : m))
+                                                                                );
+                                                                                return;
+                                                                            }
+
                                                                             setMessages((prev) =>
                                                                                 prev.map((m) =>
                                                                                     m.id === msg.id

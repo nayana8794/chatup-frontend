@@ -889,5 +889,6 @@
     "chat_confirm_delete_msg": "Diese Nachricht löschen?",
     "chat_translate_btn": "Übersetzen",
     "chat_show_original": "Original anzeigen",
-    "chat_translating": "Wird übersetzt…"
+    "chat_translating": "Wird übersetzt…",
+    "chat_already_in_language": "Die Nachricht ist bereits in dieser Sprache."
 }

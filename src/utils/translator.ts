@@ -3,7 +3,6 @@ import axios from "axios";
 
 export const translateText = async (text: string, targetLang: string): Promise<string> => {
     if (!text || !text.trim()) return text;
-    // Map i18n language codes if needed (e.g. 'sv' for swedish)
     const langMap: Record<string, string> = {
         en: "en",
         fi: "fi",
@@ -16,12 +15,24 @@ export const translateText = async (text: string, targetLang: string): Promise<s
         // Free public translation gateway (MyMemory API)
         const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=autodetect|${target}`;
         const res = await axios.get(url, { timeout: 4000 });
-        const translated = res.data?.responseData?.translatedText;
+        const responseData = res.data;
+        const translated = responseData?.responseData?.translatedText;
+        const detectedLang = responseData?.responseData?.detectedLanguage?.language || "";
+
+        // If detected source language matches target language, no need to change
+        if (detectedLang && detectedLang.toLowerCase() === target.toLowerCase()) {
+            return text; // Already in same language
+        }
+
         if (translated && !translated.startsWith("MYMEMORY WARNING")) {
+            // If translation matches original text closely, treat as same language
+            if (translated.trim().toLowerCase() === text.trim().toLowerCase()) {
+                return text;
+            }
             return translated;
         }
     } catch {
-        // Fallback or return original if offline
+        // Fallback
     }
     return text;
 };

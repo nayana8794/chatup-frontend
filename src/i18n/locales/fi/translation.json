@@ -905,5 +905,6 @@
     "chat_confirm_delete_msg": "Poistetaanko tämä viesti?",
     "chat_translate_btn": "Käännä",
     "chat_show_original": "Näytä alkuperäinen",
-    "chat_translating": "Käännetään…"
+    "chat_translating": "Käännetään…",
+    "chat_already_in_language": "Viesti on jo tällä kielellä."
 }

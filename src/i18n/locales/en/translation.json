@@ -904,5 +904,6 @@
     "chat_confirm_delete_msg": "Delete this message?",
     "chat_translate_btn": "Translate",
     "chat_show_original": "Show original",
-    "chat_translating": "Translating…"
+    "chat_translating": "Translating…",
+    "chat_already_in_language": "Message is already in this language."
 }

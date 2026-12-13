@@ -906,5 +906,6 @@
     "chat_confirm_delete_msg": "Vill du ta bort det här meddelandet?",
     "chat_translate_btn": "Översätt",
     "chat_show_original": "Visa original",
-    "chat_translating": "Översätter…"
+    "chat_translating": "Översätter…",
+    "chat_already_in_language": "Meddelandet är redan på detta språk."
 }
