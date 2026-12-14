@@ -196,7 +196,7 @@ export const LandingPage: React.FC = () => {
             title: t("web_feat_7_title", "Encrypted Chat & Instant Translation"),
             desc: t(
                 "web_feat_7_desc",
-                "Real-time club channels and 1-on-1 messaging with WhatsApp-style quoted replies, emoji reactions, message editing, and 1-click live translation."
+                "Real-time club channels and 1-on-1 messaging with threaded quoted replies, emoji reactions, message editing, and 1-click live translation."
             ),
         },
         {
@@ -204,7 +204,7 @@ export const LandingPage: React.FC = () => {
             title: t("web_feat_5_title", "Built-In WebRTC Video Meetings"),
             desc: t(
                 "web_feat_5_desc",
-                "Replace costly Zoom subscriptions with integrated HD audio/video rooms, selected-member group calls, screen sharing, and host controls."
+                "Eliminate costly external video subscriptions with integrated HD audio/video rooms, selected-member group calls, screen sharing, and host controls."
             ),
         },
         {
@@ -220,12 +220,12 @@ export const LandingPage: React.FC = () => {
             title: t("web_feat_1_title", "Digital ID Card & QR Verification"),
             desc: t(
                 "web_feat_1_desc",
-                "Apple Wallet-inspired digital pass with HMAC-SHA256 cryptographic QR codes. Scan with any smartphone at conventions without login."
+                "Mobile-ready digital membership pass with HMAC-SHA256 cryptographic QR codes. Scan with any smartphone at conventions without login."
             ),
         },
         {
             icon: <AccountBalanceWalletIcon sx={{ fontSize: 36, color: "#10B981" }} />,
-            title: t("web_feat_2_title", "General Ledger & Excel Studio"),
+            title: t("web_feat_2_title", "General Ledger & Spreadsheet Studio"),
             desc: t(
                 "web_feat_2_desc",
                 "In-browser spreadsheet studio with auto-sum formulas, presidential approval locks, and multi-sheet .xlsx exports ready for statutory auditors."
@@ -233,10 +233,10 @@ export const LandingPage: React.FC = () => {
         },
         {
             icon: <DescriptionIcon sx={{ fontSize: 36, color: "#3B82F6" }} />,
-            title: t("web_feat_3_title", "Word-Style Meeting Minutes (MOM)"),
+            title: t("web_feat_3_title", "Official Meeting Minutes (MOM)"),
             desc: t(
                 "web_feat_3_desc",
-                "Rich-text editor with real-time 60s editing locks. Automatically stamps your club crest and statutory signatures onto official A4 letterheads."
+                "Rich-text document editor with real-time 60s editing locks. Automatically stamps your club crest and statutory signatures onto official A4 letterheads."
             ),
         },
         {
@@ -481,7 +481,7 @@ export const LandingPage: React.FC = () => {
                             >
                                 {t(
                                     "web_hero_subtitle",
-                                    "Unify treasury bookkeeping, SEPA Viitenumero dues, Word-style meeting minutes, cryptographic secret voting, and WebRTC video calls in one senior-friendly platform."
+                                    "Unify treasury bookkeeping, SEPA Viitenumero dues, official meeting minutes, cryptographic secret voting, and HD video conferencing in one senior-friendly platform."
                                 )}
                             </Typography>
 
@@ -658,7 +658,7 @@ export const LandingPage: React.FC = () => {
                         {t("web_features_heading", "Everything Your Association Needs. Zero Fragmentation.")}
                     </Typography>
                     <Typography variant="body1" color="text.secondary">
-                        {t("web_features_subheading", "Replace WhatsApp, Zoom, scattered Word documents, and complex desktop spreadsheets with one intuitive cloud workspace.")}
+                        {t("web_features_subheading", "Replace fragmented messaging apps, external video links, scattered text files, and complex desktop spreadsheets with one intuitive cloud workspace.")}
                     </Typography>
                 </Box>
 
@@ -831,8 +831,8 @@ export const LandingPage: React.FC = () => {
                                     {[
                                         t("web_b_exec_1", "Everything in Flex Plan"),
                                         t("web_b_exec_2", "Built-In WebRTC Video Meetings"),
-                                        t("web_b_exec_3", "Word MOM Editor & A4 Letterheads"),
-                                        t("web_b_exec_4", "Excel Studio & Auditor .xlsx Export"),
+                                        t("web_b_exec_3", "MOM Document Editor & A4 Letterheads"),
+                                        t("web_b_exec_4", "Spreadsheet Studio & Auditor .xlsx Export"),
                                         t("web_b_exec_5", "Custom Club Crest & Brand Colors"),
                                         t("web_b_exec_6", "SEPA Viitenumero Invoice Engine"),
                                     ].map((item, i) => (

@@ -102,24 +102,25 @@ export const AnimatedHeroLogo: React.FC<AnimatedHeroLogoProps> = ({ size = 110, 
         <Box
             sx={{
                 display: "inline-flex",
-                flexDirection: "column",
+                flexDirection: "row",
                 alignItems: "center",
-                justifyContent: "center",
+                justifyContent: "flex-start",
+                gap: { xs: 2.2, sm: 3.2 },
                 cursor: "pointer",
                 transition: "transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)",
                 "&:hover": {
-                    transform: "scale(1.06)",
+                    transform: "scale(1.04)",
                 },
             }}
         >
-            {/* The Animated Floating Icon Container */}
+            {/* The Animated Floating Icon Container (Logo Motion Preserved) */}
             <Box
                 sx={{
                     position: "relative",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    mb: showTitle ? 1.5 : 0,
+                    flexShrink: 0,
                 }}
             >
                 {/* Outer Breathing Golden Halo Aura */}
@@ -205,51 +206,61 @@ export const AnimatedHeroLogo: React.FC<AnimatedHeroLogoProps> = ({ size = 110, 
                 </Box>
             </Box>
 
-            {/* Accompanying Floating Brand Name with Gold "Up" */}
+            {/* Parallel 3D Horizontal Moving Brand Name */}
             {showTitle && (
                 <Box
                     sx={{
+                        perspective: "900px",
                         display: "flex",
                         alignItems: "center",
-                        gap: 0.8,
-                        animation: "floatingLogo 4.5s ease-in-out infinite",
-                        "@keyframes floatingLogo": {
-                            "0%, 100%": {
-                                transform: "translateY(0px)",
-                            },
-                            "50%": {
-                                transform: "translateY(-8px)",
-                            },
-                        },
                     }}
                 >
-                    <Typography
-                        variant="h4"
+                    <Box
                         sx={{
-                            fontWeight: 900,
-                            color: "white",
-                            letterSpacing: 0.5,
-                            fontSize: { xs: "1.75rem", sm: "2.1rem" },
                             display: "flex",
                             alignItems: "center",
-                            textShadow: "0 4px 16px rgba(0, 0, 0, 0.6)",
+                            gap: 1,
+                            transformStyle: "preserve-3d",
+                            animation: "heroTitle3DHorizontal 5s ease-in-out infinite",
+                            "@keyframes heroTitle3DHorizontal": {
+                                "0%, 100%": {
+                                    transform: "translateX(0px) rotateY(-8deg) translateZ(10px)",
+                                },
+                                "50%": {
+                                    transform: "translateX(16px) rotateY(8deg) translateZ(26px)",
+                                },
+                            },
                         }}
                     >
-                        Chat
-                        <Box
-                            component="span"
+                        <Typography
+                            variant="h3"
                             sx={{
-                                color: "#F2A900",
-                                background: "linear-gradient(135deg, #F2A900 0%, #FFD54F 100%)",
-                                WebkitBackgroundClip: "text",
-                                WebkitTextFillColor: "transparent",
-                                ml: "1px",
+                                fontWeight: 900,
+                                color: "white",
+                                letterSpacing: 0.8,
+                                fontSize: { xs: "2.05rem", sm: "2.85rem" },
+                                lineHeight: 1,
+                                display: "flex",
+                                alignItems: "center",
+                                textShadow: "0 10px 26px rgba(0, 0, 0, 0.65), 0 0 20px rgba(242, 169, 0, 0.25)",
                             }}
                         >
-                            Up
-                        </Box>
-                    </Typography>
-                    <ChatUpVersionBadge version="v1.4.0" />
+                            Chat
+                            <Box
+                                component="span"
+                                sx={{
+                                    color: "#F2A900",
+                                    background: "linear-gradient(135deg, #F2A900 0%, #FFE082 55%, #F2A900 100%)",
+                                    WebkitBackgroundClip: "text",
+                                    WebkitTextFillColor: "transparent",
+                                    ml: "2px",
+                                }}
+                            >
+                                Up
+                            </Box>
+                        </Typography>
+                        <ChatUpVersionBadge version="v1.4.0" />
+                    </Box>
                 </Box>
             )}
         </Box>
