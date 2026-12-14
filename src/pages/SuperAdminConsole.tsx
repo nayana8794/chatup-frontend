@@ -32,6 +32,7 @@ import {
     AccordionSummary,
     AccordionDetails,
     Tooltip,
+    Snackbar,
     useTheme,
     useMediaQuery,
 } from "@mui/material";
@@ -68,6 +69,7 @@ import GroupsIcon from "@mui/icons-material/Groups";
 import PublicIcon from "@mui/icons-material/Public";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import SettingsIcon from "@mui/icons-material/Settings";
+//import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import EmailIcon from "@mui/icons-material/Email";
 import { useTranslation } from "react-i18next";
 import { useRealtime } from "../context/useRealtime";
@@ -225,6 +227,7 @@ export const SuperAdminConsole: React.FC<{
     });
     const [savingConfig, setSavingConfig] = useState(false);
     const [configSuccess, setConfigSuccess] = useState("");
+    const [showToast, setShowToast] = useState(false);
 
     // Onboard New Club (Universal Governance Mode)
     const [orgType, setOrgType] = useState<"STANDALONE" | "LIONS" | "FEDERATION">("STANDALONE");
@@ -374,6 +377,7 @@ export const SuperAdminConsole: React.FC<{
             setConfigSuccess(
                 t("pricing_saved_msg", "Global pricing, trial duration, email gateway, and notification settings saved permanently!")
             );
+            setShowToast(true);
             fetchDashboardData();
         } catch (err: any) {
             alert(err.response?.data?.detail || "Failed to save settings");
@@ -1776,22 +1780,31 @@ export const SuperAdminConsole: React.FC<{
                 </Box>
             )}
 
-            {/* Settings Saved Confirmation Dialog */}
-            <Dialog open={Boolean(configSuccess)} onClose={() => setConfigSuccess("")} maxWidth="xs" fullWidth sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 3.5 } }}>
-                <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, bgcolor: "#2e7d32", color: "white", fontWeight: 800 }}>
-                    <CheckCircleIcon /> Settings Saved Successfully
-                </DialogTitle>
-                <DialogContent sx={{ pt: 3, pb: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {configSuccess}
-                    </Typography>
-                </DialogContent>
-                <DialogActions sx={{ p: 2 }}>
-                    <Button variant="contained" onClick={() => setConfigSuccess("")} fullWidth sx={{ fontWeight: 800, bgcolor: "#2e7d32" }}>
-                        OK
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            {/* Pro-Level Toast Notification (Snackbar) */}
+            <Snackbar
+                open={showToast}
+                autoHideDuration={4500}
+                onClose={() => setShowToast(false)}
+                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+            >
+                <Alert
+                    onClose={() => setShowToast(false)}
+                    severity="success"
+                    variant="filled"
+                    icon={<CheckCircleIcon fontSize="inherit" />}
+                    sx={{
+                        fontWeight: 800,
+                        borderRadius: 3,
+                        bgcolor: "#002F6C",
+                        color: "white",
+                        boxShadow: "0 10px 30px rgba(0, 47, 108, 0.35)",
+                        border: "1.5px solid #F2A900",
+                        alignItems: "center",
+                    }}
+                >
+                    {configSuccess || "Settings saved successfully!"}
+                </Alert>
+            </Snackbar>
 
             {/* Club Subscription & Hybrid Billing Modal */}
             {subscriptionClubTarget && (
