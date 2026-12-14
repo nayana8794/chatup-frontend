@@ -32,7 +32,6 @@ import {
     AccordionSummary,
     AccordionDetails,
     Tooltip,
-    Snackbar,
     useTheme,
     useMediaQuery,
 } from "@mui/material";
@@ -70,6 +69,7 @@ import PublicIcon from "@mui/icons-material/Public";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import SettingsIcon from "@mui/icons-material/Settings";
 import EmailIcon from "@mui/icons-material/Email";
+import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import { useTranslation } from "react-i18next";
 import { useRealtime } from "../context/useRealtime";
 import apiClient from "../api/client";
@@ -200,7 +200,7 @@ export const SuperAdminConsole: React.FC<{
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
 
-    // Global Pricing & Platform Settings State (including Email Gateway)
+    // Global Pricing & Platform Settings State
     const [pricingConfig, setPricingConfig] = useState({
         per_member_monthly_eur: 0.86,
         per_member_yearly_eur: 8.60,
@@ -691,7 +691,7 @@ export const SuperAdminConsole: React.FC<{
                 </Box>
             )}
 
-            {/* Clean 5-Tab Bar (variant fullWidth) */}
+            {/* Clean 5-Tab Bar */}
             <Card elevation={1} sx={{ borderRadius: 3.5, mb: 4, bgcolor: "background.paper" }}>
                 <Tabs
                     value={activeTab}
@@ -1777,22 +1777,76 @@ export const SuperAdminConsole: React.FC<{
                 </Box>
             )}
 
-            {/* Snackbar Notification for Settings Saved (Professional International Standard) */}
-            <Snackbar
+            {/* ================= PRO-LEVEL INTERNATIONAL CONFIRMATION MODAL ================= */}
+            <Dialog
                 open={Boolean(configSuccess)}
-                autoHideDuration={4500}
                 onClose={() => setConfigSuccess("")}
-                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                maxWidth="xs"
+                fullWidth
+                sx={{
+                    "& .MuiBackdrop-root": {
+                        bgcolor: "rgba(0, 15, 35, 0.65)",
+                        backdropFilter: "blur(10px)",
+                    },
+                    "& .MuiDialog-paper": {
+                        m: 2,
+                        borderRadius: "28px",
+                        textAlign: "center",
+                        overflow: "hidden",
+                        background: "linear-gradient(155deg, #001f4d 0%, #002F6C 70%, #00122e 100%)",
+                        border: "1.5px solid rgba(242, 169, 0, 0.45)",
+                        boxShadow: "0 24px 50px rgba(0,0,0,0.65)",
+                        color: "white",
+                        p: 1,
+                    },
+                }}
             >
-                <Alert
-                    onClose={() => setConfigSuccess("")}
-                    severity="success"
-                    variant="filled"
-                    sx={{ width: "100%", fontWeight: 800, borderRadius: 3, boxShadow: 6 }}
-                >
-                    {configSuccess}
-                </Alert>
-            </Snackbar>
+                <DialogContent sx={{ pt: 4, pb: 2, px: 3 }}>
+                    <Box
+                        sx={{
+                            width: 76,
+                            height: 76,
+                            borderRadius: "50%",
+                            bgcolor: "rgba(16, 185, 129, 0.18)",
+                            border: "2px solid #10B981",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            mx: "auto",
+                            mb: 2.5,
+                            boxShadow: "0 0 24px rgba(16, 185, 129, 0.4)",
+                        }}
+                    >
+                        <CheckRoundedIcon sx={{ fontSize: 44, color: "#10B981" }} />
+                    </Box>
+
+                    <Typography variant="h5" sx={{ fontWeight: 900, mb: 1, color: "white" }}>
+                        Settings Saved Successfully
+                    </Typography>
+
+                    <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.8)", mb: 3, lineHeight: 1.6 }}>
+                        {configSuccess}
+                    </Typography>
+
+                    <Button
+                        fullWidth
+                        variant="contained"
+                        onClick={() => setConfigSuccess("")}
+                        sx={{
+                            minHeight: 50,
+                            borderRadius: 3.5,
+                            fontWeight: 900,
+                            fontSize: "1rem",
+                            bgcolor: "#F2A900",
+                            color: "#002F6C",
+                            boxShadow: "0 6px 20px rgba(242, 169, 0, 0.4)",
+                            "&:hover": { bgcolor: "#d99800" },
+                        }}
+                    >
+                        OK
+                    </Button>
+                </DialogContent>
+            </Dialog>
 
             {/* Club Subscription & Hybrid Billing Modal */}
             {subscriptionClubTarget && (
