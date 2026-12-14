@@ -244,17 +244,38 @@ export const PilotInquiriesView: React.FC<{
                         }}
                     />
 
-                    <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 0.8 }}>
-                        {(["ALL", "NEW", "CONTACTED", "CONVERTED", "ARCHIVED"] as const).map((st) => (
-                            <Chip
-                                key={st}
-                                label={st === "ALL" ? t("status_all", "All") : st}
-                                onClick={() => setStatusFilter(st)}
-                                color={statusFilter === st ? "primary" : "default"}
-                                variant={statusFilter === st ? "filled" : "outlined"}
-                                sx={{ fontWeight: 800, cursor: "pointer" }}
-                            />
-                        ))}
+                    <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
+                        {(["ALL", "NEW", "CONTACTED", "CONVERTED", "ARCHIVED"] as const).map((st) => {
+                            const isActive = statusFilter === st;
+                            const color = getStatusColor(st === "ALL" ? "NEW" : st); // Use standard color logic
+
+                            return (
+                                <Chip
+                                    key={st}
+                                    label={st === "ALL" ? t("status_all", "All Clubs") : st}
+                                    onClick={() => setStatusFilter(st)}
+                                    variant={isActive ? "filled" : "outlined"}
+                                    sx={{
+                                        fontWeight: 900,
+                                        fontSize: "0.85rem",
+                                        px: 1.5,
+                                        py: 2.2,
+                                        borderRadius: 2.5,
+                                        cursor: "pointer",
+                                        transition: "all 0.25s ease",
+                                        borderWidth: "2px !important",
+                                        bgcolor: isActive ? color : "transparent",
+                                        color: isActive ? "white" : "text.secondary",
+                                        borderColor: color,
+                                        boxShadow: isActive ? `0 4px 12px ${color}66` : "none",
+                                        "&:hover": {
+                                            bgcolor: isActive ? color : `${color}15`,
+                                            transform: "translateY(-2px)",
+                                        },
+                                    }}
+                                />
+                            );
+                        })}
                     </Stack>
                 </Stack>
             </Card>
