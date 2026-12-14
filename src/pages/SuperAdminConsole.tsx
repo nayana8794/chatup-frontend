@@ -69,7 +69,6 @@ import GroupsIcon from "@mui/icons-material/Groups";
 import PublicIcon from "@mui/icons-material/Public";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import SettingsIcon from "@mui/icons-material/Settings";
-//import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import EmailIcon from "@mui/icons-material/Email";
 import { useTranslation } from "react-i18next";
 import { useRealtime } from "../context/useRealtime";
@@ -227,7 +226,6 @@ export const SuperAdminConsole: React.FC<{
     });
     const [savingConfig, setSavingConfig] = useState(false);
     const [configSuccess, setConfigSuccess] = useState("");
-    const [showToast, setShowToast] = useState(false);
 
     // Onboard New Club (Universal Governance Mode)
     const [orgType, setOrgType] = useState<"STANDALONE" | "LIONS" | "FEDERATION">("STANDALONE");
@@ -377,7 +375,6 @@ export const SuperAdminConsole: React.FC<{
             setConfigSuccess(
                 t("pricing_saved_msg", "Global pricing, trial duration, email gateway, and notification settings saved permanently!")
             );
-            setShowToast(true);
             fetchDashboardData();
         } catch (err: any) {
             alert(err.response?.data?.detail || "Failed to save settings");
@@ -739,7 +736,7 @@ export const SuperAdminConsole: React.FC<{
                         icon={<Tooltip title={t("tab_platform_settings", "Global Platform Pricing & Settings")}><SettingsIcon /></Tooltip>}
                         iconPosition={isMobile ? "top" : "start"}
                         label={isMobile ? undefined : t("tab_platform_settings", "Pricing & Settings")}
-                        aria-label="Platform Settings"
+                        aria-label="Pricing & Settings"
                     />
                 </Tabs>
             </Card>
@@ -1780,29 +1777,20 @@ export const SuperAdminConsole: React.FC<{
                 </Box>
             )}
 
-            {/* Pro-Level Toast Notification (Snackbar) */}
+            {/* Snackbar Notification for Settings Saved (Professional International Standard) */}
             <Snackbar
-                open={showToast}
+                open={Boolean(configSuccess)}
                 autoHideDuration={4500}
-                onClose={() => setShowToast(false)}
+                onClose={() => setConfigSuccess("")}
                 anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
             >
                 <Alert
-                    onClose={() => setShowToast(false)}
+                    onClose={() => setConfigSuccess("")}
                     severity="success"
                     variant="filled"
-                    icon={<CheckCircleIcon fontSize="inherit" />}
-                    sx={{
-                        fontWeight: 800,
-                        borderRadius: 3,
-                        bgcolor: "#002F6C",
-                        color: "white",
-                        boxShadow: "0 10px 30px rgba(0, 47, 108, 0.35)",
-                        border: "1.5px solid #F2A900",
-                        alignItems: "center",
-                    }}
+                    sx={{ width: "100%", fontWeight: 800, borderRadius: 3, boxShadow: 6 }}
                 >
-                    {configSuccess || "Settings saved successfully!"}
+                    {configSuccess}
                 </Alert>
             </Snackbar>
 
