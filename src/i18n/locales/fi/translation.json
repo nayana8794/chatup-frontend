@@ -925,5 +925,6 @@
     "admin_pilot_email_label": "Ilmoitusten vastaanottajan sähköpostiosoite",
     "admin_pilot_email_hint": "Kaikki pyynnöt tallennetaan aina Kokeilupyynnöt-välilehdelle. Sähköpostilähetyksen käyttöönotto edellyttää RESEND_API_KEY- tai SMTP-ympäristömuuttujia palvelimella.",
     "pricing_saved_msg": "Hinnoittelu, kokeilujakson pituus ja ilmoitusasetukset tallennettu pysyvästi!",
-    "onboard_universal_dynamic": "Määritä joko itsenäinen yhdistys tai monitasoinen piiriklubi {{days}} päivän kokeiluoikeudella."
+    "onboard_universal_dynamic": "Määritä joko itsenäinen yhdistys tai monitasoinen piiriklubi {{days}} päivän kokeiluoikeudella.",
+    "admin_pilot_inbox_subtitle": "Saapuvat maksuttomat kokeilupyynnöt osoitteesta chatup.fi"
 }

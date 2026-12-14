@@ -926,5 +926,6 @@
     "admin_pilot_email_label": "Mottagarens e-postadress för aviseringar",
     "admin_pilot_email_hint": "Alla förfrågningar sparas alltid under fliken Pilotförfrågningar. För att skicka e-post krävs RESEND_API_KEY eller SMTP-inställningar på servern.",
     "pricing_saved_msg": "Global prissättning, testperiod och aviseringsinställningar har sparats permanent!",
-    "onboard_universal_dynamic": "Konfigurera antingen en fristående förening eller en distriktsklubb med {{days}} dagars pilotåtkomst."
+    "onboard_universal_dynamic": "Konfigurera antingen en fristående förening eller en distriktsklubb med {{days}} dagars pilotåtkomst.",
+    "admin_pilot_inbox_subtitle": "Inkommande förfrågningar om gratis testperiod från chatup.fi"
 }

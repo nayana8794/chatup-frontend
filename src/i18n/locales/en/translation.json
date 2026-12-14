@@ -924,5 +924,6 @@
     "admin_pilot_email_label": "Notification Recipient Email Address",
     "admin_pilot_email_hint": "All inquiries are always stored in the Pilot Inquiries tab. To enable outbound email delivery, ensure RESEND_API_KEY or SMTP environment variables are configured on the backend.",
     "pricing_saved_msg": "Global pricing, trial duration, and notification settings saved permanently!",
-    "onboard_universal_dynamic": "Configure either a Standalone Independent Association or a Multi-Tier District Club with {{days}}-day pilot access."
+    "onboard_universal_dynamic": "Configure either a Standalone Independent Association or a Multi-Tier District Club with {{days}}-day pilot access.",
+    "admin_pilot_inbox_subtitle": "Incoming Free Pilot Requests from chatup.fi"
 }

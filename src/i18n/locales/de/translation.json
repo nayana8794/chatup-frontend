@@ -909,5 +909,6 @@
     "admin_pilot_email_label": "Empfänger-E-Mail-Adresse für Benachrichtigungen",
     "admin_pilot_email_hint": "Alle Anfragen werden immer im Tab Pilot-Anfragen gespeichert. Für den E-Mail-Versand müssen RESEND_API_KEY oder SMTP-Umgebungsvariablen im Backend gesetzt sein.",
     "pricing_saved_msg": "Globale Preise, Testdauer und Benachrichtigungseinstellungen dauerhaft gespeichert!",
-    "onboard_universal_dynamic": "Konfigurieren Sie einen eigenständigen Verein oder einen Distrikt-Club mit {{days}}-tägigem Pilotzugang."
+    "onboard_universal_dynamic": "Konfigurieren Sie einen eigenständigen Verein oder einen Distrikt-Club mit {{days}}-tägigem Pilotzugang.",
+    "admin_pilot_inbox_subtitle": "Eingehende kostenlose Pilot-Anfragen von chatup.fi"
 }

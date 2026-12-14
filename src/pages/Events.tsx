@@ -106,7 +106,7 @@ interface Attendee {
 
 export const Events: React.FC<{
     onBack: () => void;
-    onJoinVideoRoom?: (roomId: string) => void;
+    onJoinVideoRoom?: (roomId: string, isInitiator?: boolean) => void;
 }> = ({ onBack, onJoinVideoRoom }) => {
     const { t } = useTranslation();
     const { user } = useAuth();

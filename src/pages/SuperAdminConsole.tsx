@@ -32,7 +32,6 @@ import {
     AccordionSummary,
     AccordionDetails,
     Tooltip,
-    Badge,
     useTheme,
     useMediaQuery,
 } from "@mui/material";
@@ -40,6 +39,7 @@ import { ChatUpLogo } from "../components/ChatUpLogo";
 import { ClubBrandingModal } from "../components/ClubBrandingModal";
 import { ClubSubscriptionModal } from "../components/ClubSubscriptionModal";
 import { ClubPaymentHistoryModal } from "../components/ClubPaymentHistoryModal";
+import { type PilotInquiryItem } from "../components/PilotInquiriesView";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import AddBusinessIcon from "@mui/icons-material/AddBusiness";
 import TuneIcon from "@mui/icons-material/Tune";
@@ -68,11 +68,8 @@ import GroupsIcon from "@mui/icons-material/Groups";
 import PublicIcon from "@mui/icons-material/Public";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import SettingsIcon from "@mui/icons-material/Settings";
-import MarkEmailUnreadIcon from "@mui/icons-material/MarkEmailUnread";
-import EmailIcon from "@mui/icons-material/Email";
-import PhoneIcon from "@mui/icons-material/Phone";
-import RocketLaunchIcon from "@mui/icons-material/RocketLaunch";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
+import EmailIcon from "@mui/icons-material/Email";
 import { useTranslation } from "react-i18next";
 import { useRealtime } from "../context/useRealtime";
 import apiClient from "../api/client";
@@ -145,21 +142,6 @@ interface DistrictGovernor {
     }>;
 }
 
-interface PilotInquiryItem {
-    id: string;
-    org_name: string;
-    country_district?: string | null;
-    contact_name: string;
-    contact_email: string;
-    contact_phone?: string | null;
-    estimated_members: number;
-    selected_plan?: string | null;
-    status: "NEW" | "CONTACTED" | "CONVERTED" | "ARCHIVED";
-    notes?: string | null;
-    created_at: string;
-    updated_at: string;
-}
-
 interface ProvisionedCredentials {
     club_name: string;
     president_name: string;
@@ -174,7 +156,6 @@ interface TelemetryData {
     total_members: number;
     total_presidents: number;
     total_governors?: number;
-    new_pilot_inquiries?: number;
     estimated_arr_eur?: number;
     trial_clubs?: number;
     paid_clubs?: number;
@@ -200,18 +181,11 @@ const NORDIC_DISTRICTS = [
     "Other European District",
 ];
 
-const parseUtcDate = (dateStr?: string | null): Date => {
-    if (!dateStr) return new Date();
-    if (dateStr.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(dateStr)) {
-        return new Date(dateStr);
-    }
-    return new Date(dateStr + "Z");
-};
-
 export const SuperAdminConsole: React.FC<{
     onBack: () => void;
     initialTab?: number;
-}> = ({ onBack, initialTab = 0 }) => {
+    prefillInquiry?: PilotInquiryItem | null;
+}> = ({ onBack, initialTab = 0, prefillInquiry = null }) => {
     const { t } = useTranslation();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -220,9 +194,6 @@ export const SuperAdminConsole: React.FC<{
     const [activeTab, setActiveTab] = useState<number>(initialTab);
     const [clubs, setClubs] = useState<Club[]>([]);
     const [governors, setGovernors] = useState<DistrictGovernor[]>([]);
-    const [inquiries, setInquiries] = useState<PilotInquiryItem[]>([]);
-    const [inquiryStatusFilter, setInquiryStatusFilter] = useState<string>("ALL");
-    const [inquirySearch, setInquirySearch] = useState("");
     const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -316,7 +287,7 @@ export const SuperAdminConsole: React.FC<{
     const fetchDashboardData = useCallback(async () => {
         try {
             setLoading(true);
-            const [clubsRes, teleRes, govRes, inqRes] = await Promise.all([
+            const [clubsRes, teleRes, govRes] = await Promise.all([
                 apiClient.get("/admin/clubs", {
                     params: {
                         search: searchQuery || undefined,
@@ -325,12 +296,10 @@ export const SuperAdminConsole: React.FC<{
                 }),
                 apiClient.get("/admin/stats"),
                 apiClient.get("/admin/governors").catch(() => ({ data: [] })),
-                apiClient.get("/admin/pilot-inquiries").catch(() => ({ data: [] })),
             ]);
             setClubs(clubsRes.data);
             setTelemetry(teleRes.data);
             setGovernors(govRes.data);
-            setInquiries(Array.isArray(inqRes.data) ? inqRes.data : []);
             fetchPricingConfig();
         } catch (err) {
             console.error("Failed to load SaaS telemetry or clubs:", err);
@@ -344,13 +313,50 @@ export const SuperAdminConsole: React.FC<{
     }, [fetchDashboardData]);
 
     useEffect(() => {
-        if (
-            lastEvent?.type === "PLATFORM_UPDATE" ||
-            lastEvent?.type === "PILOT_INQUIRY_CREATED"
-        ) {
+        if (lastEvent?.type === "PLATFORM_UPDATE") {
             fetchDashboardData();
         }
     }, [lastEvent, fetchDashboardData]);
+
+    // Handle auto-prefill when coming from Pilot Inquiries "Onboard This Club" button
+    useEffect(() => {
+        if (!prefillInquiry) return;
+        setClubName(prefillInquiry.org_name);
+        setClubSlug(
+            prefillInquiry.org_name
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, "-")
+                .replace(/-+/g, "-")
+        );
+        setPresName(prefillInquiry.contact_name);
+        setPresEmail(prefillInquiry.contact_email);
+        setPresPhone(prefillInquiry.contact_phone || "");
+        setMaxMembers(prefillInquiry.estimated_members || 50);
+
+        if (prefillInquiry.country_district) {
+            const matchedLions = NORDIC_DISTRICTS.find((d) =>
+                d.toLowerCase().includes(prefillInquiry.country_district!.toLowerCase())
+            );
+            if (matchedLions) {
+                setOrgType("LIONS");
+                setDistrict(matchedLions);
+            } else {
+                setOrgType("FEDERATION");
+                setCustomDistrict(prefillInquiry.country_district);
+            }
+        } else {
+            setOrgType("STANDALONE");
+        }
+
+        if ((prefillInquiry.selected_plan || "").toLowerCase().includes("flex")) {
+            setPlanType("FLEX_PER_PERSON");
+        } else if ((prefillInquiry.selected_plan || "").toLowerCase().includes("district")) {
+            setPlanType("DISTRICT_BUNDLE");
+        } else {
+            setPlanType("CLUB_EXECUTIVE");
+        }
+        setActiveTab(1);
+    }, [prefillInquiry]);
 
     const handleSavePricingConfig = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -369,62 +375,6 @@ export const SuperAdminConsole: React.FC<{
         } finally {
             setSavingConfig(false);
         }
-    };
-
-    const handleUpdateInquiryStatus = async (
-        inquiryId: string,
-        nextStatus: PilotInquiryItem["status"]
-    ) => {
-        try {
-            await apiClient.patch(`/admin/pilot-inquiries/${inquiryId}`, { status: nextStatus });
-            fetchDashboardData();
-        } catch (err: any) {
-            alert(err.response?.data?.detail || "Failed to update inquiry status");
-        }
-    };
-
-    const handleDeleteInquiry = async (inquiryId: string) => {
-        if (!window.confirm(t("admin_confirm_delete_inquiry", "Delete this pilot inquiry permanently?"))) return;
-        try {
-            await apiClient.delete(`/admin/pilot-inquiries/${inquiryId}`);
-            fetchDashboardData();
-        } catch (err: any) {
-            alert(err.response?.data?.detail || "Failed to delete inquiry");
-        }
-    };
-
-    const handleOnboardFromInquiry = (inq: PilotInquiryItem) => {
-        setClubName(inq.org_name);
-        setClubSlug(inq.org_name.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-"));
-        setPresName(inq.contact_name);
-        setPresEmail(inq.contact_email);
-        setPresPhone(inq.contact_phone || "");
-        setMaxMembers(inq.estimated_members || 50);
-
-        if (inq.country_district) {
-            const matchedLions = NORDIC_DISTRICTS.find((d) =>
-                d.toLowerCase().includes(inq.country_district!.toLowerCase())
-            );
-            if (matchedLions) {
-                setOrgType("LIONS");
-                setDistrict(matchedLions);
-            } else {
-                setOrgType("FEDERATION");
-                setCustomDistrict(inq.country_district);
-            }
-        } else {
-            setOrgType("STANDALONE");
-        }
-
-        if ((inq.selected_plan || "").toLowerCase().includes("flex")) {
-            setPlanType("FLEX_PER_PERSON");
-        } else if ((inq.selected_plan || "").toLowerCase().includes("district")) {
-            setPlanType("DISTRICT_BUNDLE");
-        } else {
-            setPlanType("CLUB_EXECUTIVE");
-        }
-
-        setActiveTab(1);
     };
 
     const handleCreateClub = async (e: React.FormEvent) => {
@@ -647,32 +597,6 @@ export const SuperAdminConsole: React.FC<{
         setTimeout(() => setCopied(false), 2500);
     };
 
-    const newInquiriesCount = inquiries.filter((inq) => inq.status === "NEW").length;
-    const filteredInquiries = inquiries.filter((inq) => {
-        if (inquiryStatusFilter !== "ALL" && inq.status !== inquiryStatusFilter) return false;
-        const q = inquirySearch.trim().toLowerCase();
-        if (!q) return true;
-        return (
-            inq.org_name.toLowerCase().includes(q) ||
-            inq.contact_name.toLowerCase().includes(q) ||
-            inq.contact_email.toLowerCase().includes(q) ||
-            (inq.country_district || "").toLowerCase().includes(q)
-        );
-    });
-
-    const getInquiryStatusColor = (st: PilotInquiryItem["status"]) => {
-        switch (st) {
-            case "NEW":
-                return "#F2A900";
-            case "CONTACTED":
-                return "#1976D2";
-            case "CONVERTED":
-                return "#2E7D32";
-            default:
-                return "#64748B";
-        }
-    };
-
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, px: { xs: 2, sm: 3 } }}>
             {/* Top Navigation & Breadcrumb */}
@@ -738,22 +662,12 @@ export const SuperAdminConsole: React.FC<{
                         </Typography>
                     </Card>
 
-                    <Card
-                        elevation={2}
-                        sx={{
-                            borderRadius: 3.5,
-                            p: 2,
-                            borderLeft: "5px solid #F2A900",
-                            cursor: "pointer",
-                            "&:hover": { boxShadow: 4 },
-                        }}
-                        onClick={() => setActiveTab(3)}
-                    >
+                    <Card elevation={2} sx={{ borderRadius: 3.5, p: 2, borderLeft: "5px solid #F2A900" }}>
                         <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 800, textTransform: "uppercase" }}>
-                            {t("kpi_pilot_inquiries", "Pilot Inquiries")}
+                            Governors / Presidents
                         </Typography>
                         <Typography variant="h4" sx={{ fontWeight: 900, color: "#b78103", mt: 0.5 }}>
-                            {newInquiriesCount} <span style={{ fontSize: "0.95rem", color: "gray" }}>{t("status_new", "New")}</span>
+                            {telemetry.total_governors || 0} / {telemetry.total_presidents}
                         </Typography>
                     </Card>
 
@@ -771,20 +685,19 @@ export const SuperAdminConsole: React.FC<{
                 </Box>
             )}
 
-            {/* Navigation Tabs */}
+            {/* Clean 5-Tab Bar (No horizontal scrolling on desktop) */}
             <Card elevation={1} sx={{ borderRadius: 3.5, mb: 4, bgcolor: "background.paper" }}>
                 <Tabs
                     value={activeTab}
                     onChange={(_, val) => setActiveTab(val)}
-                    variant="scrollable"
-                    scrollButtons="auto"
+                    variant="fullWidth"
                     sx={{
                         "& .MuiTab-root": {
                             minHeight: { xs: 50, sm: 56 },
-                            minWidth: { xs: 0, sm: 90 },
-                            px: { xs: 1.2, sm: 1.8 },
+                            minWidth: { xs: 0, sm: 80 },
+                            px: { xs: 0.5, sm: 1.5 },
                             fontWeight: 800,
-                            fontSize: { xs: "0.75rem", sm: "0.9rem" },
+                            fontSize: { xs: "0.72rem", sm: "0.92rem" },
                             textTransform: "none",
                         },
                     }}
@@ -806,18 +719,6 @@ export const SuperAdminConsole: React.FC<{
                         iconPosition={isMobile ? "top" : "start"}
                         label={isMobile ? undefined : `Governors (${governors.length})`}
                         aria-label="District Governors"
-                    />
-                    <Tab
-                        icon={
-                            <Tooltip title={t("tab_pilot_inquiries", "Pilot Inquiries")}>
-                                <Badge badgeContent={newInquiriesCount} color="warning">
-                                    <MarkEmailUnreadIcon />
-                                </Badge>
-                            </Tooltip>
-                        }
-                        iconPosition={isMobile ? "top" : "start"}
-                        label={isMobile ? undefined : `${t("tab_pilot_inquiries", "Pilot Inquiries")} (${inquiries.length})`}
-                        aria-label="Pilot Inquiries"
                     />
                     <Tab
                         icon={<Tooltip title={t("tab_telemetry", "Telemetry & Infrastructure")}><SpeedIcon /></Tooltip>}
@@ -1603,199 +1504,8 @@ export const SuperAdminConsole: React.FC<{
                 </Card>
             )}
 
-            {/* ================= TAB 3: FREE PILOT INQUIRIES INBOX ================= */}
+            {/* ================= TAB 3: TELEMETRY & INFRASTRUCTURE ================= */}
             {activeTab === 3 && (
-                <Box>
-                    <Card elevation={1} sx={{ p: 2.5, borderRadius: 3.5, mb: 3 }}>
-                        <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between", alignItems: { md: "center" } }}>
-                            <TextField
-                                fullWidth
-                                placeholder={t("admin_search_inquiries", "Search by club, contact person, email, or district...")}
-                                value={inquirySearch}
-                                onChange={(e) => setInquirySearch(e.target.value)}
-                                slotProps={{
-                                    input: {
-                                        startAdornment: (
-                                            <InputAdornment position="start">
-                                                <SearchIcon color="action" />
-                                            </InputAdornment>
-                                        ),
-                                    },
-                                }}
-                            />
-
-                            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 0.8 }}>
-                                {(["ALL", "NEW", "CONTACTED", "CONVERTED", "ARCHIVED"] as const).map((st) => (
-                                    <Chip
-                                        key={st}
-                                        label={st === "ALL" ? t("status_all", "All") : st}
-                                        onClick={() => setInquiryStatusFilter(st)}
-                                        color={inquiryStatusFilter === st ? "primary" : "default"}
-                                        variant={inquiryStatusFilter === st ? "filled" : "outlined"}
-                                        sx={{ fontWeight: 800, cursor: "pointer" }}
-                                    />
-                                ))}
-                            </Stack>
-                        </Stack>
-                    </Card>
-
-                    {filteredInquiries.length === 0 ? (
-                        <Card elevation={2} sx={{ p: 5, borderRadius: 4, textAlign: "center" }}>
-                            <MarkEmailUnreadIcon sx={{ fontSize: 56, color: "text.secondary", mb: 1.5 }} />
-                            <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                                {t("admin_no_inquiries_title", "No Pilot Inquiries Found")}
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary">
-                                {t("admin_no_inquiries_desc", "Incoming free pilot requests from chatup.fi will appear here automatically.")}
-                            </Typography>
-                        </Card>
-                    ) : (
-                        <Stack spacing={2.5}>
-                            {filteredInquiries.map((inq) => {
-                                const createdDate = parseUtcDate(inq.created_at);
-                                return (
-                                    <Card
-                                        key={inq.id}
-                                        elevation={3}
-                                        sx={{
-                                            borderRadius: 3.5,
-                                            borderLeft: "6px solid",
-                                            borderLeftColor: getInquiryStatusColor(inq.status),
-                                        }}
-                                    >
-                                        <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
-                                            <Box
-                                                sx={{
-                                                    display: "flex",
-                                                    flexDirection: { xs: "column", md: "row" },
-                                                    justifyContent: "space-between",
-                                                    alignItems: { xs: "flex-start", md: "center" },
-                                                    gap: 1.5,
-                                                    mb: 2,
-                                                }}
-                                            >
-                                                <Box>
-                                                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 0.8, mb: 0.5 }}>
-                                                        <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
-                                                            🚀 {inq.org_name}
-                                                        </Typography>
-                                                        <Chip
-                                                            label={inq.status}
-                                                            size="small"
-                                                            sx={{
-                                                                bgcolor: getInquiryStatusColor(inq.status),
-                                                                color: inq.status === "NEW" ? "#002F6C" : "#FFFFFF",
-                                                                fontWeight: 900,
-                                                            }}
-                                                        />
-                                                        {inq.selected_plan && (
-                                                            <Chip
-                                                                label={inq.selected_plan}
-                                                                size="small"
-                                                                variant="outlined"
-                                                                color="primary"
-                                                                sx={{ fontWeight: 800 }}
-                                                            />
-                                                        )}
-                                                    </Stack>
-                                                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                                                        {createdDate.toLocaleDateString()} • {createdDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                                                        {inq.country_district && ` • ${inq.country_district}`}
-                                                        {` • ~${inq.estimated_members} ${t("members_count_label", "Members")}`}
-                                                    </Typography>
-                                                </Box>
-
-                                                <FormControl size="small" sx={{ minWidth: { xs: "100%", md: 165 } }}>
-                                                    <InputLabel>{t("col_status", "Status")}</InputLabel>
-                                                    <Select
-                                                        value={inq.status}
-                                                        label={t("col_status", "Status")}
-                                                        onChange={(e) =>
-                                                            handleUpdateInquiryStatus(
-                                                                inq.id,
-                                                                e.target.value as PilotInquiryItem["status"]
-                                                            )
-                                                        }
-                                                        sx={{ fontWeight: 800 }}
-                                                    >
-                                                        <MenuItem value="NEW">NEW</MenuItem>
-                                                        <MenuItem value="CONTACTED">CONTACTED</MenuItem>
-                                                        <MenuItem value="CONVERTED">CONVERTED</MenuItem>
-                                                        <MenuItem value="ARCHIVED">ARCHIVED</MenuItem>
-                                                    </Select>
-                                                </FormControl>
-                                            </Box>
-
-                                            <Paper elevation={0} sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2.5, mb: 2 }}>
-                                                <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 1, sm: 3 }} sx={{ flexWrap: "wrap" }}>
-                                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                                        👤 {inq.contact_name}
-                                                    </Typography>
-                                                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
-                                                        <EmailIcon fontSize="small" color="primary" />
-                                                        <Typography
-                                                            component="a"
-                                                            href={`mailto:${inq.contact_email}`}
-                                                            variant="body2"
-                                                            sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
-                                                        >
-                                                            {inq.contact_email}
-                                                        </Typography>
-                                                    </Box>
-                                                    {inq.contact_phone && (
-                                                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
-                                                            <PhoneIcon fontSize="small" color="success" />
-                                                            <Typography
-                                                                component="a"
-                                                                href={`tel:${inq.contact_phone}`}
-                                                                variant="body2"
-                                                                sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
-                                                            >
-                                                                {inq.contact_phone}
-                                                            </Typography>
-                                                        </Box>
-                                                    )}
-                                                </Stack>
-                                            </Paper>
-
-                                            <Stack direction="row" spacing={1.5} sx={{ justifyContent: "flex-end", flexWrap: "wrap", gap: 1 }}>
-                                                <Button
-                                                    variant="outlined"
-                                                    color="error"
-                                                    size="small"
-                                                    startIcon={<DeleteIcon />}
-                                                    onClick={() => handleDeleteInquiry(inq.id)}
-                                                    sx={{ fontWeight: 700, borderRadius: 2.5, minHeight: 40 }}
-                                                >
-                                                    {t("delete_btn", "Delete")}
-                                                </Button>
-                                                <Button
-                                                    variant="contained"
-                                                    size="small"
-                                                    startIcon={<RocketLaunchIcon />}
-                                                    onClick={() => handleOnboardFromInquiry(inq)}
-                                                    sx={{
-                                                        bgcolor: "#002F6C",
-                                                        fontWeight: 900,
-                                                        borderRadius: 2.5,
-                                                        minHeight: 40,
-                                                        px: 2.5,
-                                                    }}
-                                                >
-                                                    {t("admin_onboard_from_inquiry", "Onboard This Club")}
-                                                </Button>
-                                            </Stack>
-                                        </CardContent>
-                                    </Card>
-                                );
-                            })}
-                        </Stack>
-                    )}
-                </Box>
-            )}
-
-            {/* ================= TAB 4: TELEMETRY & INFRASTRUCTURE ================= */}
-            {activeTab === 4 && (
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 3 }}>
                     <Card elevation={2} sx={{ p: 3, borderRadius: 3.5 }}>
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2 }}>
@@ -1820,8 +1530,8 @@ export const SuperAdminConsole: React.FC<{
                 </Box>
             )}
 
-            {/* ================= TAB 5: GLOBAL PLATFORM SETTINGS & PRICING ================= */}
-            {activeTab === 5 && (
+            {/* ================= TAB 4: GLOBAL PLATFORM SETTINGS & PRICING ================= */}
+            {activeTab === 4 && (
                 <Box component="form" onSubmit={handleSavePricingConfig}>
                     <Stack spacing={3}>
                         {configSuccess && (

@@ -60,12 +60,14 @@ import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import CardMembershipIcon from "@mui/icons-material/CardMembership";
 import PaletteIcon from "@mui/icons-material/Palette";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
+import MarkEmailUnreadIcon from "@mui/icons-material/MarkEmailUnread";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../theme/ThemeContext";
 import { useRealtime } from "../context/useRealtime";
 import { MembersManagement } from "./MembersManagement";
 import { SuperAdminConsole } from "./SuperAdminConsole";
+import { PilotInquiriesView, type PilotInquiryItem } from "../components/PilotInquiriesView";
 import { MeetingMinutes } from "./MeetingMinutes";
 import { Chat } from "./Chat";
 import { Events } from "./Events";
@@ -146,6 +148,7 @@ export const Dashboard: React.FC = () => {
         | "dashboard"
         | "members"
         | "admin"
+        | "inquiries"
         | "mom"
         | "chat"
         | "events"
@@ -158,6 +161,8 @@ export const Dashboard: React.FC = () => {
     >("dashboard");
 
     const [adminInitialTab, setAdminInitialTab] = useState<number>(0);
+    const [prefillInquiry, setPrefillInquiry] = useState<PilotInquiryItem | null>(null);
+    const [newPilotInquiriesCount, setNewPilotInquiriesCount] = useState<number>(0);
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
     const [openCardModal, setOpenCardModal] = useState(false);
     const [openBrandingModal, setOpenBrandingModal] = useState(false);
@@ -186,8 +191,12 @@ export const Dashboard: React.FC = () => {
         try {
             if (isSuperAdmin) {
                 applyClubBranding(null, null, null);
-                const res = await apiClient.get("/admin/clubs");
-                setClubs(res.data);
+                const [clubsRes, statsRes] = await Promise.all([
+                    apiClient.get("/admin/clubs"),
+                    apiClient.get("/admin/stats").catch(() => ({ data: {} })),
+                ]);
+                setClubs(clubsRes.data);
+                setNewPilotInquiriesCount(statsRes.data?.new_pilot_inquiries || 0);
             } else {
                 const [evRes, duesRes, brandRes] = await Promise.all([
                     apiClient.get("/events"),
@@ -236,6 +245,7 @@ export const Dashboard: React.FC = () => {
 
         if (
             lastEvent?.type === "PLATFORM_UPDATE" ||
+            lastEvent?.type === "PILOT_INQUIRY_CREATED" ||
             lastEvent?.type === "EVENT_CREATED" ||
             lastEvent?.type === "EVENT_UPDATED" ||
             lastEvent?.type === "RSVP_UPDATED" ||
@@ -257,7 +267,8 @@ export const Dashboard: React.FC = () => {
                 lastEvent?.type === "DUES_GENERATED" ||
                 lastEvent?.type === "POLL_CREATED" ||
                 lastEvent?.type === "FINANCIAL_SHEET_SUBMITTED" ||
-                lastEvent?.type === "FINANCIAL_SHEET_APPROVED"
+                lastEvent?.type === "FINANCIAL_SHEET_APPROVED" ||
+                lastEvent?.type === "PILOT_INQUIRY_CREATED"
             ) {
                 playNotificationChime();
             }
@@ -326,8 +337,25 @@ export const Dashboard: React.FC = () => {
     if (currentView === "admin") {
         return renderSubPageWrapper(
             <SuperAdminConsole
-                onBack={() => setCurrentView("dashboard")}
+                onBack={() => {
+                    setPrefillInquiry(null);
+                    setCurrentView("dashboard");
+                }}
                 initialTab={adminInitialTab}
+                prefillInquiry={prefillInquiry}
+            />
+        );
+    }
+
+    if (currentView === "inquiries") {
+        return renderSubPageWrapper(
+            <PilotInquiriesView
+                onBack={() => setCurrentView("dashboard")}
+                onOnboardInquiry={(inquiry) => {
+                    setPrefillInquiry(inquiry);
+                    setAdminInitialTab(1);
+                    setCurrentView("admin");
+                }}
             />
         );
     }
@@ -344,7 +372,7 @@ export const Dashboard: React.FC = () => {
         return renderSubPageWrapper(
             <Events
                 onBack={() => setCurrentView("dashboard")}
-                onJoinVideoRoom={(roomId: string, isInitiator?: boolean) => {
+                onJoinVideoRoom={(roomId, isInitiator) => {
                     setCallingRoomId(roomId);
                     setCallingType("video");
                     setCallingIsInitiator(Boolean(isInitiator));
@@ -486,6 +514,7 @@ export const Dashboard: React.FC = () => {
             onClick: () => {
                 setCallingRoomId(undefined);
                 setCallingType("video");
+                setCallingIsInitiator(true);
                 setCurrentView("calling");
             },
         },
@@ -729,7 +758,7 @@ export const Dashboard: React.FC = () => {
                     </Box>
                 </Paper>
 
-                {/* ================= ULTRA-LUXURY ONGOING CALL RADAR INDICATOR (MOBILE & DESKTOP) ================= */}
+                {/* ================= ONGOING CALL RADAR INDICATOR ================= */}
                 {activeCall?.is_active && !isSuperAdmin && (
                     <Box sx={{ mb: 3 }}>
                         <Card
@@ -758,7 +787,6 @@ export const Dashboard: React.FC = () => {
                                     }}
                                 >
                                     <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                                        {/* Animated Pulsating Radar Ring */}
                                         <Box
                                             sx={{
                                                 position: "relative",
@@ -905,11 +933,11 @@ export const Dashboard: React.FC = () => {
                             </Card>
                         </Box>
 
-                        {/* Super Admin Action Cards */}
+                        {/* Super Admin Action Cards (3-Card Symmetrical Bento Grid with Pilot Inquiries) */}
                         <Box
                             sx={{
                                 display: "grid",
-                                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)" },
+                                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
                                 gap: 3,
                                 mb: 4,
                             }}
@@ -930,10 +958,10 @@ export const Dashboard: React.FC = () => {
                                         setAdminInitialTab(0);
                                         setCurrentView("admin");
                                     }}
-                                    sx={{ p: 3.5 }}
+                                    sx={{ p: 3.5, height: "100%" }}
                                 >
                                     <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
-                                        <AdminPanelSettingsIcon sx={{ fontSize: 60, color: "#C2185B" }} />
+                                        <AdminPanelSettingsIcon sx={{ fontSize: 56, color: "#C2185B" }} />
                                         <Box>
                                             <Typography variant="h6" sx={{ fontWeight: 800 }}>
                                                 {t("super_admin_console_heading")}
@@ -962,16 +990,49 @@ export const Dashboard: React.FC = () => {
                                         setAdminInitialTab(1);
                                         setCurrentView("admin");
                                     }}
-                                    sx={{ p: 3.5 }}
+                                    sx={{ p: 3.5, height: "100%" }}
                                 >
                                     <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
-                                        <BusinessIcon sx={{ fontSize: 60, color: "primary.main" }} />
+                                        <BusinessIcon sx={{ fontSize: 56, color: "primary.main" }} />
                                         <Box>
                                             <Typography variant="h6" sx={{ fontWeight: 800 }}>
                                                 {t("register_onboard_club")}
                                             </Typography>
                                             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                                                 {t("register_club_desc")}
+                                            </Typography>
+                                        </Box>
+                                    </Box>
+                                </CardActionArea>
+                            </Card>
+
+                            <Card
+                                elevation={3}
+                                sx={{
+                                    borderRadius: 4,
+                                    bgcolor: mode === "dark" ? "#1E1E1E" : "#F4F7FB",
+                                    border: newPilotInquiriesCount > 0 ? "2px solid #F2A900" : "1px solid",
+                                    borderColor: newPilotInquiriesCount > 0 ? "#F2A900" : "divider",
+                                    transition: "transform 0.2s, box-shadow 0.2s",
+                                    "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
+                                }}
+                            >
+                                <CardActionArea
+                                    onClick={() => setCurrentView("inquiries")}
+                                    sx={{ p: 3.5, height: "100%" }}
+                                >
+                                    <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
+                                        <Badge badgeContent={newPilotInquiriesCount} color="warning">
+                                            <MarkEmailUnreadIcon sx={{ fontSize: 56, color: "#F2A900" }} />
+                                        </Badge>
+                                        <Box>
+                                            <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                                                {t("tab_pilot_inquiries", "Pilot Inquiries")}
+                                            </Typography>
+                                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                                {newPilotInquiriesCount > 0
+                                                    ? `${newPilotInquiriesCount} ${t("status_new", "New")} • ${t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}`
+                                                    : t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}
                                             </Typography>
                                         </Box>
                                     </Box>
@@ -1594,6 +1655,7 @@ export const Dashboard: React.FC = () => {
                                 setMobileDrawerOpen(false);
                                 setCallingRoomId(undefined);
                                 setCallingType("video");
+                                setCallingIsInitiator(true);
                                 setCurrentView("calling");
                             }}
                             sx={{ py: { xs: 1.2, sm: 1.5 }, borderRadius: 2.5, bgcolor: "background.paper" }}
