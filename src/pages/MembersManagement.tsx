@@ -549,11 +549,12 @@ export const MembersManagement: React.FC<{ onBack: () => void }> = ({ onBack }) 
                             label={t("member_language", "Preferred Language")}
                             value={language}
                             onChange={(e) => setLanguage(e.target.value)}
-                            margin="normal"
+                            slotProps={{ inputLabel: { shrink: true } }}
                         >
                             <MenuItem value="fi">Suomi (FI)</MenuItem>
                             <MenuItem value="sv">Svenska (SV)</MenuItem>
                             <MenuItem value="en">English (EN)</MenuItem>
+                            <MenuItem value="de">Deutsch (DE)</MenuItem>
                         </TextField>
                     </DialogContent>
                     <DialogActions sx={{ p: 2 }}>
