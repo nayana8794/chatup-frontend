@@ -68,7 +68,6 @@ import GroupsIcon from "@mui/icons-material/Groups";
 import PublicIcon from "@mui/icons-material/Public";
 import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import SettingsIcon from "@mui/icons-material/Settings";
-import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import EmailIcon from "@mui/icons-material/Email";
 import { useTranslation } from "react-i18next";
 import { useRealtime } from "../context/useRealtime";
@@ -200,7 +199,7 @@ export const SuperAdminConsole: React.FC<{
     const [searchQuery, setSearchQuery] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
 
-    // Global Pricing & Platform Settings State
+    // Global Pricing & Platform Settings State (including Email Gateway)
     const [pricingConfig, setPricingConfig] = useState({
         per_member_monthly_eur: 0.86,
         per_member_yearly_eur: 8.60,
@@ -216,6 +215,13 @@ export const SuperAdminConsole: React.FC<{
         sepa_iban: "FI21 1234 5600 0007 85",
         sepa_bic: "NDEAFIHH",
         pilot_notification_email: "",
+        resend_api_key: "",
+        smtp_host: "",
+        smtp_port: 587,
+        smtp_user: "",
+        smtp_password: "",
+        smtp_from_email: "",
+        smtp_use_tls: true,
     });
     const [savingConfig, setSavingConfig] = useState(false);
     const [configSuccess, setConfigSuccess] = useState("");
@@ -366,9 +372,8 @@ export const SuperAdminConsole: React.FC<{
             const res = await apiClient.put("/admin/pricing-config", pricingConfig);
             setPricingConfig((prev) => ({ ...prev, ...res.data }));
             setConfigSuccess(
-                t("pricing_saved_msg", "Global pricing, trial duration, and notification settings saved permanently!")
+                t("pricing_saved_msg", "Global pricing, trial duration, email gateway, and notification settings saved permanently!")
             );
-            setTimeout(() => setConfigSuccess(""), 4000);
             fetchDashboardData();
         } catch (err: any) {
             alert(err.response?.data?.detail || "Failed to save settings");
@@ -685,7 +690,7 @@ export const SuperAdminConsole: React.FC<{
                 </Box>
             )}
 
-            {/* Clean 5-Tab Bar (No horizontal scrolling on desktop) */}
+            {/* Clean 5-Tab Bar (variant fullWidth) */}
             <Card elevation={1} sx={{ borderRadius: 3.5, mb: 4, bgcolor: "background.paper" }}>
                 <Tabs
                     value={activeTab}
@@ -1534,12 +1539,6 @@ export const SuperAdminConsole: React.FC<{
             {activeTab === 4 && (
                 <Box component="form" onSubmit={handleSavePricingConfig}>
                     <Stack spacing={3}>
-                        {configSuccess && (
-                            <Alert severity="success" sx={{ borderRadius: 3 }}>
-                                {configSuccess}
-                            </Alert>
-                        )}
-
                         <Card elevation={2} sx={{ borderRadius: 3.5, p: { xs: 2.5, sm: 3.5 } }}>
                             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2 }}>
                                 <WorkspacePremiumIcon sx={{ color: "#F2A900", fontSize: 28 }} />
@@ -1693,49 +1692,72 @@ export const SuperAdminConsole: React.FC<{
                             </Box>
                         </Card>
 
-                        {/* Pilot Inquiry Email Notifications Card */}
+                        {/* Email Gateway & SMTP Settings Card */}
                         <Card elevation={2} sx={{ borderRadius: 3.5, p: { xs: 2.5, sm: 3.5 } }}>
                             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 0.5 }}>
-                                <NotificationsActiveIcon sx={{ color: "#F2A900", fontSize: 28 }} />
+                                <EmailIcon sx={{ color: "#002F6C", fontSize: 28 }} />
                                 <Typography variant="h6" sx={{ fontWeight: 900, color: "primary.main" }}>
-                                    {t("admin_pilot_email_card_title", "Pilot Inquiry Email Notifications")}
+                                    {t("admin_email_gateway_title", "Email Gateway & SMTP Configuration")}
                                 </Typography>
                             </Box>
                             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
-                                {t(
-                                    "admin_pilot_email_card_desc",
-                                    "Receive an instant email notification whenever a club submits a Free Pilot request on chatup.fi."
-                                )}
+                                {t("admin_email_gateway_desc", "Configure Resend API or SMTP server credentials to enable automated pilot inquiry emails.")}
                             </Typography>
                             <Divider sx={{ mb: 2.5 }} />
 
                             <Stack spacing={2}>
                                 <TextField
                                     fullWidth
-                                    type="email"
                                     size="small"
-                                    label={t("admin_pilot_email_label", "Notification Recipient Email Address")}
-                                    value={pricingConfig.pilot_notification_email}
-                                    onChange={(e) =>
-                                        setPricingConfig({ ...pricingConfig, pilot_notification_email: e.target.value })
-                                    }
-                                    placeholder="admin@chatup.fi"
-                                    slotProps={{
-                                        input: {
-                                            startAdornment: (
-                                                <InputAdornment position="start">
-                                                    <EmailIcon color="primary" fontSize="small" />
-                                                </InputAdornment>
-                                            ),
-                                        },
-                                    }}
+                                    type="password"
+                                    label="Resend API Key (Recommended)"
+                                    value={pricingConfig.resend_api_key || ""}
+                                    onChange={(e) => setPricingConfig({ ...pricingConfig, resend_api_key: e.target.value })}
+                                    placeholder="re_123456789..."
                                 />
-                                <Alert severity="info" sx={{ borderRadius: 2.5 }}>
-                                    {t(
-                                        "admin_pilot_email_hint",
-                                        "All inquiries are always stored in the Pilot Inquiries tab. To enable outbound email delivery, ensure RESEND_API_KEY or SMTP environment variables are configured on the backend."
-                                    )}
-                                </Alert>
+                                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "2fr 1fr" }, gap: 2 }}>
+                                    <TextField
+                                        fullWidth
+                                        size="small"
+                                        label="SMTP Host"
+                                        value={pricingConfig.smtp_host || ""}
+                                        onChange={(e) => setPricingConfig({ ...pricingConfig, smtp_host: e.target.value })}
+                                        placeholder="smtp.mailgun.org or mail.privateemail.com"
+                                    />
+                                    <TextField
+                                        fullWidth
+                                        type="number"
+                                        size="small"
+                                        label="SMTP Port"
+                                        value={pricingConfig.smtp_port || 587}
+                                        onChange={(e) => setPricingConfig({ ...pricingConfig, smtp_port: parseInt(e.target.value, 10) || 587 })}
+                                    />
+                                </Box>
+                                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
+                                    <TextField
+                                        fullWidth
+                                        size="small"
+                                        label="SMTP Username"
+                                        value={pricingConfig.smtp_user || ""}
+                                        onChange={(e) => setPricingConfig({ ...pricingConfig, smtp_user: e.target.value })}
+                                    />
+                                    <TextField
+                                        fullWidth
+                                        type="password"
+                                        size="small"
+                                        label="SMTP Password"
+                                        value={pricingConfig.smtp_password || ""}
+                                        onChange={(e) => setPricingConfig({ ...pricingConfig, smtp_password: e.target.value })}
+                                    />
+                                </Box>
+                                <TextField
+                                    fullWidth
+                                    size="small"
+                                    label="Sender / From Email Address"
+                                    value={pricingConfig.smtp_from_email || ""}
+                                    onChange={(e) => setPricingConfig({ ...pricingConfig, smtp_from_email: e.target.value })}
+                                    placeholder="noreply@chatup.fi"
+                                />
                             </Stack>
                         </Card>
 
@@ -1753,6 +1775,23 @@ export const SuperAdminConsole: React.FC<{
                     </Stack>
                 </Box>
             )}
+
+            {/* Settings Saved Confirmation Dialog */}
+            <Dialog open={Boolean(configSuccess)} onClose={() => setConfigSuccess("")} maxWidth="xs" fullWidth sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 3.5 } }}>
+                <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, bgcolor: "#2e7d32", color: "white", fontWeight: 800 }}>
+                    <CheckCircleIcon /> Settings Saved Successfully
+                </DialogTitle>
+                <DialogContent sx={{ pt: 3, pb: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {configSuccess}
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ p: 2 }}>
+                    <Button variant="contained" onClick={() => setConfigSuccess("")} fullWidth sx={{ fontWeight: 800, bgcolor: "#2e7d32" }}>
+                        OK
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             {/* Club Subscription & Hybrid Billing Modal */}
             {subscriptionClubTarget && (
