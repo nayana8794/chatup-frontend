@@ -22,6 +22,7 @@ import {
     Switch,
     Paper,
     Alert,
+    CircularProgress,
     BottomNavigation,
     BottomNavigationAction,
     useMediaQuery,
@@ -41,6 +42,8 @@ import DescriptionIcon from "@mui/icons-material/Description";
 import HowToVoteIcon from "@mui/icons-material/HowToVote";
 import VideoCallIcon from "@mui/icons-material/VideoCall";
 import PaymentsIcon from "@mui/icons-material/Payments";
+import TranslateIcon from "@mui/icons-material/Translate";
+import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import SecurityIcon from "@mui/icons-material/Security";
 import PublicIcon from "@mui/icons-material/Public";
@@ -82,6 +85,8 @@ export const LandingPage: React.FC = () => {
     const [openPilotModal, setOpenPilotModal] = useState(false);
     const [selectedPlanName, setSelectedPlanName] = useState("Club Executive");
     const [pilotSubmitted, setPilotSubmitted] = useState(false);
+    const [pilotSubmitting, setPilotSubmitting] = useState(false);
+    const [pilotError, setPilotError] = useState<string | null>(null);
     const [bottomNavVal, setBottomNavVal] = useState(0);
 
     const [pricing, setPricing] = useState<PublicPricing>({
@@ -110,6 +115,7 @@ export const LandingPage: React.FC = () => {
     const [countryDistrict, setCountryDistrict] = useState("");
     const [contactName, setContactName] = useState("");
     const [contactEmail, setContactEmail] = useState("");
+    const [contactPhone, setContactPhone] = useState("");
     const [memberCount, setMemberCount] = useState("45");
 
     const handleLanguageChange = (lang: string) => {
@@ -127,12 +133,40 @@ export const LandingPage: React.FC = () => {
     const handleOpenPilot = (planLabel: string) => {
         setSelectedPlanName(planLabel);
         setPilotSubmitted(false);
+        setPilotError(null);
         setOpenPilotModal(true);
     };
 
-    const handlePilotSubmit = (e: React.FormEvent) => {
+    const handlePilotSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setPilotSubmitted(true);
+        setPilotSubmitting(true);
+        setPilotError(null);
+
+        try {
+            await apiClient.post("/admin/pilot-inquiries", {
+                org_name: orgName.trim(),
+                country_district: countryDistrict.trim() || undefined,
+                contact_name: contactName.trim(),
+                contact_email: contactEmail.trim(),
+                contact_phone: contactPhone.trim() || undefined,
+                estimated_members: parseInt(memberCount, 10) || 45,
+                selected_plan: selectedPlanName,
+            });
+            setPilotSubmitted(true);
+            setOrgName("");
+            setCountryDistrict("");
+            setContactName("");
+            setContactEmail("");
+            setContactPhone("");
+            setMemberCount("45");
+        } catch (err: any) {
+            setPilotError(
+                err.response?.data?.detail ||
+                t("web_pilot_error", "Could not submit your inquiry. Please verify your details and try again.")
+            );
+        } finally {
+            setPilotSubmitting(false);
+        }
     };
 
     if (pageView === "login") {
@@ -157,7 +191,32 @@ export const LandingPage: React.FC = () => {
 
     const features = [
         {
-            icon: <QrCode2Icon sx={{ fontSize: 38, color: "#F2A900" }} />,
+            icon: <TranslateIcon sx={{ fontSize: 36, color: "#002F6C" }} />,
+            badge: "EN • FI • SV • DE",
+            title: t("web_feat_7_title", "Encrypted Chat & Instant Translation"),
+            desc: t(
+                "web_feat_7_desc",
+                "Real-time club channels and 1-on-1 messaging with WhatsApp-style quoted replies, emoji reactions, message editing, and 1-click live translation."
+            ),
+        },
+        {
+            icon: <VideoCallIcon sx={{ fontSize: 36, color: "#10B981" }} />,
+            title: t("web_feat_5_title", "Built-In WebRTC Video Meetings"),
+            desc: t(
+                "web_feat_5_desc",
+                "Replace costly Zoom subscriptions with integrated HD audio/video rooms, selected-member group calls, screen sharing, and host controls."
+            ),
+        },
+        {
+            icon: <CalendarMonthIcon sx={{ fontSize: 36, color: "#E65100" }} />,
+            title: t("web_feat_8_title", "Smart Club Calendar & Duty Shifts"),
+            desc: t(
+                "web_feat_8_desc",
+                "Month, Week, Day, and Schedule views uniting club events, recurring board meetings, volunteer duty shifts, proposals, and .ics calendar sync."
+            ),
+        },
+        {
+            icon: <QrCode2Icon sx={{ fontSize: 36, color: "#F2A900" }} />,
             title: t("web_feat_1_title", "Digital ID Card & QR Verification"),
             desc: t(
                 "web_feat_1_desc",
@@ -165,7 +224,7 @@ export const LandingPage: React.FC = () => {
             ),
         },
         {
-            icon: <AccountBalanceWalletIcon sx={{ fontSize: 38, color: "#10B981" }} />,
+            icon: <AccountBalanceWalletIcon sx={{ fontSize: 36, color: "#10B981" }} />,
             title: t("web_feat_2_title", "General Ledger & Excel Studio"),
             desc: t(
                 "web_feat_2_desc",
@@ -173,7 +232,7 @@ export const LandingPage: React.FC = () => {
             ),
         },
         {
-            icon: <DescriptionIcon sx={{ fontSize: 38, color: "#3B82F6" }} />,
+            icon: <DescriptionIcon sx={{ fontSize: 36, color: "#3B82F6" }} />,
             title: t("web_feat_3_title", "Word-Style Meeting Minutes (MOM)"),
             desc: t(
                 "web_feat_3_desc",
@@ -181,7 +240,7 @@ export const LandingPage: React.FC = () => {
             ),
         },
         {
-            icon: <HowToVoteIcon sx={{ fontSize: 38, color: "#F59E0B" }} />,
+            icon: <HowToVoteIcon sx={{ fontSize: 36, color: "#F59E0B" }} />,
             title: t("web_feat_4_title", "Cryptographic Secret Voting"),
             desc: t(
                 "web_feat_4_desc",
@@ -189,15 +248,7 @@ export const LandingPage: React.FC = () => {
             ),
         },
         {
-            icon: <VideoCallIcon sx={{ fontSize: 38, color: "#10B981" }} />,
-            title: t("web_feat_5_title", "Built-In WebRTC Video Meetings"),
-            desc: t(
-                "web_feat_5_desc",
-                "Replace costly Zoom subscriptions with integrated HD audio/video rooms, screen sharing, host controls, and live pulsating dashboard alerts."
-            ),
-        },
-        {
-            icon: <PaymentsIcon sx={{ fontSize: 38, color: "#8B5CF6" }} />,
+            icon: <PaymentsIcon sx={{ fontSize: 36, color: "#8B5CF6" }} />,
             title: t("web_feat_6_title", "SEPA Reference Dues & Social Wall"),
             desc: t(
                 "web_feat_6_desc",
@@ -255,7 +306,6 @@ export const LandingPage: React.FC = () => {
                         alignItems: "center",
                     }}
                 >
-                    {/* Brand Section */}
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                         <ChatUpLogo size={32} />
                         <Typography variant="h6" sx={{ fontWeight: 900, color: "white", display: "flex", alignItems: "center" }}>
@@ -266,7 +316,6 @@ export const LandingPage: React.FC = () => {
                         </Typography>
                     </Box>
 
-                    {/* Desktop Center Links */}
                     <Stack direction="row" spacing={1} sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}>
                         <Button color="inherit" onClick={() => scrollToSection("features")} sx={{ color: "white", fontWeight: 700, px: 2, borderRadius: 2 }}>
                             {t("web_nav_features", "Features")}
@@ -279,7 +328,6 @@ export const LandingPage: React.FC = () => {
                         </Button>
                     </Stack>
 
-                    {/* Right Controls */}
                     <Stack direction="row" spacing={1.2} sx={{ alignItems: "center" }}>
                         <Select
                             size="small"
@@ -369,7 +417,6 @@ export const LandingPage: React.FC = () => {
                         }}
                     >
                         <Box>
-                            {/* Eye-Catching Animated Logo with Floating Brand Name */}
                             <Box sx={{ mb: 3.5, display: "inline-block" }}>
                                 <AnimatedHeroLogo size={105} showTitle={true} />
                             </Box>
@@ -603,7 +650,7 @@ export const LandingPage: React.FC = () => {
                 </Container>
             </Box>
 
-            {/* ================= 6-CARD FEATURE BENTO GRID ================= */}
+            {/* ================= 8-CARD ENTERPRISE FEATURE BENTO GRID ================= */}
             <Container id="features" maxWidth="lg" sx={{ py: { xs: 7, md: 10 } }}>
                 <Box sx={{ textAlign: "center", maxWidth: 680, mx: "auto", mb: 6 }}>
                     <Chip label={t("web_features_kicker", "ALL-IN-ONE PLATFORM")} color="primary" size="small" sx={{ fontWeight: 900, mb: 1.5 }} />
@@ -615,17 +662,18 @@ export const LandingPage: React.FC = () => {
                     </Typography>
                 </Box>
 
-                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "repeat(3, 1fr)" }, gap: 3 }}>
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" }, gap: 2.5 }}>
                     {features.map((feat, idx) => (
                         <Card
                             key={idx}
                             elevation={2}
                             sx={{
                                 borderRadius: 4,
-                                p: 1,
                                 transition: "transform 0.25s ease, box-shadow 0.25s ease",
                                 border: "1px solid",
                                 borderColor: "divider",
+                                display: "flex",
+                                flexDirection: "column",
                                 "&:hover": {
                                     transform: "translateY(-8px)",
                                     boxShadow: "0 20px 36px rgba(0, 47, 108, 0.14)",
@@ -633,22 +681,35 @@ export const LandingPage: React.FC = () => {
                                 },
                             }}
                         >
-                            <CardContent sx={{ p: 3 }}>
-                                <Box
-                                    sx={{
-                                        width: 64,
-                                        height: 64,
-                                        borderRadius: 3,
-                                        bgcolor: "rgba(0, 47, 108, 0.06)",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        mb: 2.5,
-                                    }}
-                                >
-                                    {feat.icon}
+                            <CardContent sx={{ p: 3, flex: 1 }}>
+                                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", mb: 2.2 }}>
+                                    <Box
+                                        sx={{
+                                            width: 60,
+                                            height: 60,
+                                            borderRadius: 3,
+                                            bgcolor: "rgba(0, 47, 108, 0.06)",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                        }}
+                                    >
+                                        {feat.icon}
+                                    </Box>
+                                    {feat.badge && (
+                                        <Chip
+                                            label={feat.badge}
+                                            size="small"
+                                            sx={{
+                                                bgcolor: "rgba(242, 169, 0, 0.16)",
+                                                color: mode === "dark" ? "#F2A900" : "#002F6C",
+                                                fontWeight: 900,
+                                                fontSize: "0.68rem",
+                                            }}
+                                        />
+                                    )}
                                 </Box>
-                                <Typography variant="h6" sx={{ fontWeight: 900, mb: 1, color: "text.primary" }}>
+                                <Typography variant="h6" sx={{ fontWeight: 900, mb: 1, color: "text.primary", fontSize: "1.08rem", lineHeight: 1.3 }}>
                                     {feat.title}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.65 }}>
@@ -958,22 +1019,27 @@ export const LandingPage: React.FC = () => {
                 </Paper>
             )}
 
-            {/* ================= 60-DAY FREE PILOT REQUEST MODAL ================= */}
+            {/* ================= DYNAMIC FREE PILOT REQUEST MODAL ================= */}
             <Dialog
                 open={openPilotModal}
-                onClose={() => setOpenPilotModal(false)}
+                onClose={() => !pilotSubmitting && setOpenPilotModal(false)}
                 maxWidth="xs"
                 fullWidth
                 sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 4 } }}
             >
                 <DialogTitle sx={{ fontWeight: 900, color: "primary.main", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span>🚀 {t("web_pilot_modal_dynamic", { days: pricing.default_trial_days, defaultValue: `Request ${pricing.default_trial_days}-Day Free Pilot` })}</span>
-                    <IconButton size="small" onClick={() => setOpenPilotModal(false)}>
+                    <IconButton size="small" onClick={() => setOpenPilotModal(false)} disabled={pilotSubmitting}>
                         <CloseIcon fontSize="small" />
                     </IconButton>
                 </DialogTitle>
                 <Box component="form" onSubmit={handlePilotSubmit}>
                     <DialogContent dividers>
+                        {pilotError && (
+                            <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>
+                                {pilotError}
+                            </Alert>
+                        )}
                         {pilotSubmitted ? (
                             <Alert severity="success" sx={{ borderRadius: 3 }}>
                                 <Typography variant="subtitle2" sx={{ fontWeight: 900 }}>
@@ -1026,6 +1092,14 @@ export const LandingPage: React.FC = () => {
                                 />
                                 <TextField
                                     fullWidth
+                                    size="small"
+                                    label={t("phone_label", "Phone Number")}
+                                    value={contactPhone}
+                                    onChange={(e) => setContactPhone(e.target.value)}
+                                    placeholder="+358 40 1234567"
+                                />
+                                <TextField
+                                    fullWidth
                                     type="number"
                                     size="small"
                                     label={t("web_est_members", "Estimated Active Members")}
@@ -1042,9 +1116,11 @@ export const LandingPage: React.FC = () => {
                             </Button>
                         ) : (
                             <>
-                                <Button onClick={() => setOpenPilotModal(false)}>{t("cancel_btn", "Cancel")}</Button>
-                                <Button type="submit" variant="contained" sx={{ fontWeight: 900, bgcolor: "#002F6C" }}>
-                                    {t("web_submit_pilot", "Submit Pilot Request")}
+                                <Button onClick={() => setOpenPilotModal(false)} disabled={pilotSubmitting}>
+                                    {t("cancel_btn", "Cancel")}
+                                </Button>
+                                <Button type="submit" variant="contained" disabled={pilotSubmitting} sx={{ fontWeight: 900, bgcolor: "#002F6C" }}>
+                                    {pilotSubmitting ? <CircularProgress size={20} color="inherit" /> : t("web_submit_pilot", "Submit Pilot Request")}
                                 </Button>
                             </>
                         )}
