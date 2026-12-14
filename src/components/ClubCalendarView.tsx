@@ -74,6 +74,17 @@ const CATEGORY_LAYERS = [
     { key: "REMINDER", labelKey: "cal_layer_reminders", defaultLabel: "Reminders, Tasks & Holidays", color: "#00897B" },
 ];
 
+const getAppLocale = (language?: string): string => {
+    const lang = (language || "en").toLowerCase();
+    if (lang.startsWith("fi")) return "fi-FI";
+    if (lang.startsWith("sv") || lang.startsWith("sw")) return "sv-SE";
+    if (lang.startsWith("de")) return "de-DE";
+    return "en-GB";
+};
+
+const capitalizeFirst = (value: string): string =>
+    value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+
 const getMondayStartOfWeek = (date: Date): Date => {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const day = d.getDay();
@@ -100,7 +111,8 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
     onQuickCreateClubEvent,
     onMoveItem,
 }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const appLocale = useMemo(() => getAppLocale(i18n.language), [i18n.language]);
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 
@@ -247,26 +259,36 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
     // Dynamic Toolbar Header Label
     const headerTitle = useMemo(() => {
         if (viewMode === "month" || viewMode === "schedule") {
-            return currentDate.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+            return capitalizeFirst(
+                currentDate.toLocaleDateString(appLocale, {
+                    month: isMobile ? "short" : "long",
+                    year: "numeric",
+                })
+            );
         }
         if (viewMode === "day") {
-            return currentDate.toLocaleDateString(undefined, {
-                weekday: "short",
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-            });
+            return capitalizeFirst(
+                currentDate.toLocaleDateString(appLocale, {
+                    weekday: "short",
+                    month: isMobile ? "short" : "long",
+                    day: "numeric",
+                    year: "numeric",
+                })
+            );
         }
         const first = weekDays[0];
         const last = weekDays[6];
         const sameMonth = first.getMonth() === last.getMonth();
         return sameMonth
-            ? `${first.toLocaleDateString(undefined, { month: "short" })} ${first.getDate()} – ${last.getDate()}, ${last.getFullYear()}`
-            : `${first.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${last.toLocaleDateString(
-                undefined,
-                { month: "short", day: "numeric", year: "numeric" }
+            ? `${capitalizeFirst(first.toLocaleDateString(appLocale, { month: "short" }))} ${first.getDate()} – ${last.getDate()}, ${last.getFullYear()}`
+            : `${capitalizeFirst(first.toLocaleDateString(appLocale, { month: "short", day: "numeric" }))} – ${capitalizeFirst(
+                last.toLocaleDateString(appLocale, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                })
             )}`;
-    }, [viewMode, currentDate, weekDays]);
+    }, [viewMode, currentDate, weekDays, appLocale, isMobile]);
 
     const handleDropOnDay = async (targetDay: Date, hourOverride?: number) => {
         if (!draggedItem || !draggedItem.can_move) return;
@@ -304,9 +326,9 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
         return Array.from({ length: 7 }, (_, i) => {
             const d = new Date(base);
             d.setDate(base.getDate() + i);
-            return d.toLocaleDateString(undefined, { weekday: "short" });
+            return capitalizeFirst(d.toLocaleDateString(appLocale, { weekday: "short" }));
         });
-    }, []);
+    }, [appLocale]);
 
     // Sidebar Content (used both in Desktop panel & Mobile Drawer)
     const sidebarContent = (
@@ -338,8 +360,10 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
             {/* Mini-Month Navigator */}
             <Box sx={{ mb: 2.5 }}>
                 <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1 }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
-                        {miniMonthDate.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+                    <Typography variant="subtitle2" noWrap sx={{ fontWeight: 800 }}>
+                        {capitalizeFirst(
+                            miniMonthDate.toLocaleDateString(appLocale, { month: "short", year: "numeric" })
+                        )}
                     </Typography>
                     <Stack direction="row">
                         <IconButton
@@ -514,7 +538,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                             display: "block",
                                         }}
                                     >
-                                        {d.toLocaleDateString(undefined, { weekday: "short" }).toUpperCase()}
+                                        {d.toLocaleDateString(appLocale, { weekday: "short" }).toUpperCase()}
                                     </Typography>
                                     <Box
                                         sx={{
@@ -710,7 +734,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                         {it.title}
                                                     </Typography>
                                                     <Typography variant="caption" sx={{ fontSize: "0.68rem", opacity: 0.9 }}>
-                                                        {s.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                                        {s.toLocaleTimeString(appLocale, { hour: "2-digit", minute: "2-digit" })}
                                                         {it.location ? ` • ${it.location}` : ""}
                                                     </Typography>
                                                 </Box>
@@ -750,9 +774,26 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                     sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", md: "center" } }}
                 >
                     {/* Left: Sidebar toggle, Today, Prev/Next, Title */}
-                    <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.8 }}>
+                    <Box
+                        sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            flexWrap: "nowrap",
+                            gap: { xs: 0.5, sm: 0.8 },
+                            minWidth: 0,
+                            width: { xs: "100%", md: "auto" },
+                        }}
+                    >
                         <Tooltip title={t("cal_toggle_filters", "Toggle Filters & Mini Calendar")}>
-                            <IconButton onClick={() => setSidebarOpen((p) => !p)} sx={{ minWidth: 44, minHeight: 44 }}>
+                            <IconButton
+                                onClick={() => setSidebarOpen((p) => !p)}
+                                sx={{
+                                    minWidth: { xs: 36, sm: 44 },
+                                    minHeight: { xs: 36, sm: 44 },
+                                    p: { xs: 0.75, sm: 1 },
+                                    flexShrink: 0,
+                                }}
+                            >
                                 <FilterListIcon />
                             </IconButton>
                         </Tooltip>
@@ -762,21 +803,46 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                             size="small"
                             startIcon={<TodayIcon />}
                             onClick={handleGoToday}
-                            sx={{ fontWeight: 800, minHeight: 42, borderRadius: 2 }}
+                            sx={{
+                                fontWeight: 800,
+                                minHeight: { xs: 36, sm: 42 },
+                                px: { xs: 1, sm: 1.5 },
+                                borderRadius: 2,
+                                flexShrink: 0,
+                                whiteSpace: "nowrap",
+                            }}
                         >
                             {t("cal_today_btn", "Today")}
                         </Button>
 
-                        <Box sx={{ display: "flex", alignItems: "center" }}>
-                            <IconButton onClick={() => navigatePeriod(-1)} sx={{ minWidth: 40, minHeight: 40 }}>
+                        <Box sx={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
+                            <IconButton
+                                onClick={() => navigatePeriod(-1)}
+                                sx={{ minWidth: { xs: 34, sm: 40 }, minHeight: { xs: 34, sm: 40 }, p: { xs: 0.5, sm: 1 } }}
+                            >
                                 <ChevronLeftIcon />
                             </IconButton>
-                            <IconButton onClick={() => navigatePeriod(1)} sx={{ minWidth: 40, minHeight: 40 }}>
+                            <IconButton
+                                onClick={() => navigatePeriod(1)}
+                                sx={{ minWidth: { xs: 34, sm: 40 }, minHeight: { xs: 34, sm: 40 }, p: { xs: 0.5, sm: 1 } }}
+                            >
                                 <ChevronRightIcon />
                             </IconButton>
                         </Box>
 
-                        <Typography variant="h6" sx={{ fontWeight: 900, fontSize: { xs: "1.05rem", sm: "1.25rem" } }}>
+                        <Typography
+                            variant="h6"
+                            noWrap
+                            sx={{
+                                fontWeight: 900,
+                                fontSize: { xs: "0.95rem", sm: "1.2rem" },
+                                minWidth: 0,
+                                flex: { xs: "1 1 0%", md: "0 1 auto" },
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                            }}
+                        >
                             {headerTitle}
                         </Typography>
                     </Box>
@@ -1032,7 +1098,7 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                     const timePrefix =
                                                         it.all_day || isMobile
                                                             ? ""
-                                                            : `${s.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} `;
+                                                            : `${s.toLocaleTimeString(appLocale, { hour: "2-digit", minute: "2-digit" })} `;
                                                     return (
                                                         <Box
                                                             key={it.id}
@@ -1144,20 +1210,20 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                     >
                                                         {group.date.getDate()}
                                                     </Box>
-                                                    <Box>
+                                                    <Box sx={{ minWidth: 0 }}>
                                                         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800, display: "block" }}>
-                                                            {group.date.toLocaleDateString(undefined, { month: "short", year: "numeric" }).toUpperCase()}
+                                                            {group.date.toLocaleDateString(appLocale, { month: "short", year: "numeric" }).toUpperCase()}
                                                         </Typography>
                                                         <Typography variant="body2" sx={{ fontWeight: 800, color: isToday ? "primary.main" : "text.primary" }}>
                                                             {isToday
                                                                 ? t("cal_today_btn", "Today")
-                                                                : group.date.toLocaleDateString(undefined, { weekday: "short" })}
+                                                                : capitalizeFirst(group.date.toLocaleDateString(appLocale, { weekday: "short" }))}
                                                         </Typography>
                                                     </Box>
                                                 </Box>
 
                                                 {/* Events List for Date */}
-                                                <Stack spacing={1.2} sx={{ flex: 1 }}>
+                                                <Stack spacing={1.2} sx={{ flex: 1, minWidth: 0 }}>
                                                     {group.items.map((it) => {
                                                         const s = parseUtcDate(it.start_time);
                                                         const e = it.end_time ? parseUtcDate(it.end_time) : null;
@@ -1180,9 +1246,9 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                                     spacing={1}
                                                                     sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
                                                                 >
-                                                                    <Box>
+                                                                    <Box sx={{ minWidth: 0 }}>
                                                                         <Stack direction="row" spacing={0.8} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.4 }}>
-                                                                            <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+                                                                            <Typography variant="subtitle1" sx={{ fontWeight: 800, wordBreak: "break-word" }}>
                                                                                 {it.title}
                                                                             </Typography>
                                                                             {it.is_recurring_instance && (
@@ -1209,8 +1275,8 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                                                                                 <Typography variant="caption" sx={{ fontWeight: 700 }}>
                                                                                     {it.all_day
                                                                                         ? t("calendar_all_day", "All-day event")
-                                                                                        : `${s.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${e
-                                                                                            ? ` – ${e.toLocaleTimeString([], {
+                                                                                        : `${s.toLocaleTimeString(appLocale, { hour: "2-digit", minute: "2-digit" })}${e
+                                                                                            ? ` – ${e.toLocaleTimeString(appLocale, {
                                                                                                 hour: "2-digit",
                                                                                                 minute: "2-digit",
                                                                                             })}`
@@ -1263,11 +1329,15 @@ export const ClubCalendarView: React.FC<ClubCalendarViewProps> = ({
                 sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 3 } }}
             >
                 <DialogTitle sx={{ fontWeight: 800 }}>
-                    {overflowDay?.date.toLocaleDateString(undefined, {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                    })}
+                    {overflowDay
+                        ? capitalizeFirst(
+                            overflowDay.date.toLocaleDateString(appLocale, {
+                                weekday: "long",
+                                month: "long",
+                                day: "numeric",
+                            })
+                        )
+                        : ""}
                 </DialogTitle>
                 <DialogContent>
                     <Stack spacing={1}>
