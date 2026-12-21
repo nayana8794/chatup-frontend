@@ -21,7 +21,6 @@ import {
     IconButton,
     Tooltip,
 } from "@mui/material";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import AddIcon from "@mui/icons-material/Add";
 import ThumbUpIcon from "@mui/icons-material/ThumbUp";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
@@ -50,7 +49,7 @@ interface Proposal {
     created_at: string;
 }
 
-export const EventProposals: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const EventProposals: React.FC<{ onBack?: () => void }> = () => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
@@ -167,26 +166,17 @@ export const EventProposals: React.FC<{ onBack: () => void }> = ({ onBack }) => 
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, px: { xs: 2, sm: 3 } }}>
-            {/* Top Navigation Bar */}
+            {/* Compact Top Header Bar */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
-                    justifyContent: "space-between",
+                    justifyContent: proposals.length > 0 ? "space-between" : "center",
                     alignItems: { xs: "stretch", sm: "center" },
                     mb: 3.5,
                 }}
             >
-                <Button
-                    startIcon={<ArrowBackIcon />}
-                    onClick={onBack}
-                    variant="outlined"
-                    sx={{ fontWeight: 800, minHeight: 48, borderRadius: 3, px: 2.5 }}
-                >
-                    {t("back_to_dashboard", "Back to Dashboard")}
-                </Button>
-
-                <Box sx={{ textAlign: "center" }}>
+                <Box sx={{ textAlign: { xs: "center", sm: proposals.length > 0 ? "left" : "center" } }}>
                     <Typography variant="h5" sx={{ fontWeight: 900, color: "primary.main" }}>
                         💡 {t("proposals_title", "Community Event & Project Proposals")}
                     </Typography>
@@ -196,7 +186,7 @@ export const EventProposals: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                 </Box>
 
                 {/* Show top button ONLY when there are already proposals in list to prevent duplicate buttons */}
-                {proposals.length > 0 ? (
+                {proposals.length > 0 && (
                     <Button
                         variant="contained"
                         color="primary"
@@ -206,8 +196,6 @@ export const EventProposals: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                     >
                         {t("propose_event_btn", "Propose New Event")}
                     </Button>
-                ) : (
-                    <Box sx={{ width: { xs: 0, sm: 180 }, display: { xs: "none", sm: "block" } }} />
                 )}
             </Stack>
 

@@ -124,7 +124,7 @@ const INCOME_CATEGORIES = [
     "Other Miscellaneous Inflow",
 ];
 
-export const Bookkeeping: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const Bookkeeping: React.FC<{ onBack?: () => void }> = () => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { clubName, orgHeader } = useAppTheme();
@@ -432,7 +432,7 @@ export const Bookkeeping: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2, sm: 3 } }}>
-            {/* Top Header Bar */}
+            {/* Compact Top Header Bar */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
@@ -442,27 +442,6 @@ export const Bookkeeping: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     mb: 3,
                 }}
             >
-                <Box sx={{ minWidth: { sm: 200 } }}>
-                    <Button
-                        startIcon={<ArrowBackIcon />}
-                        onClick={onBack}
-                        variant="outlined"
-                        sx={{
-                            fontWeight: 800,
-                            minHeight: 44,
-                            borderRadius: 2.5,
-                            px: 2.5,
-                            textTransform: "none",
-                            fontSize: "0.95rem",
-                            borderColor: "rgba(0, 47, 108, 0.35)",
-                            color: "primary.main",
-                            width: { xs: "100%", sm: "auto" },
-                        }}
-                    >
-                        {t("back_to_dashboard")}
-                    </Button>
-                </Box>
-
                 <Typography
                     variant="h5"
                     sx={{
@@ -471,10 +450,9 @@ export const Bookkeeping: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         color: "text.primary",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "center",
+                        justifyContent: { xs: "center", sm: "flex-start" },
                         gap: 1.2,
-                        textAlign: "center",
-                        flex: 1,
+                        textAlign: { xs: "center", sm: "left" },
                     }}
                 >
                     📊 {t("bookkeeping_title")}
@@ -482,7 +460,6 @@ export const Bookkeeping: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
                 <Box
                     sx={{
-                        minWidth: { sm: 200 },
                         display: "flex",
                         justifyContent: { xs: "center", sm: "flex-end" },
                         alignItems: "center",

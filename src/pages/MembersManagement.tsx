@@ -33,7 +33,6 @@ import {
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import LockResetIcon from "@mui/icons-material/LockReset";
 import DeleteIcon from "@mui/icons-material/Delete";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import EmailIcon from "@mui/icons-material/Email";
 import PhoneIcon from "@mui/icons-material/Phone";
@@ -63,7 +62,7 @@ const OFFICER_ROLES = [
     { value: "VICE_PLANNER", label: "role_vice_planner" },
 ];
 
-export const MembersManagement: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const MembersManagement: React.FC<{ onBack?: () => void }> = () => {
     const { t } = useTranslation();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -210,7 +209,7 @@ export const MembersManagement: React.FC<{ onBack: () => void }> = ({ onBack }) 
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2, sm: 3 } }}>
-            {/* Top Header Bar: 100% Centered matching Events, Voting, Dues */}
+            {/* Compact Top Header Bar */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
@@ -220,27 +219,6 @@ export const MembersManagement: React.FC<{ onBack: () => void }> = ({ onBack }) 
                     mb: 3,
                 }}
             >
-                <Box sx={{ minWidth: { sm: 200 } }}>
-                    <Button
-                        startIcon={<ArrowBackIcon />}
-                        onClick={onBack}
-                        variant="outlined"
-                        sx={{
-                            fontWeight: 800,
-                            minHeight: 44,
-                            borderRadius: 2.5,
-                            px: 2.5,
-                            textTransform: "none",
-                            fontSize: "0.95rem",
-                            borderColor: "rgba(0, 47, 108, 0.35)",
-                            color: "primary.main",
-                            width: { xs: "100%", sm: "auto" },
-                        }}
-                    >
-                        {t("back_to_dashboard", "Back to Dashboard")}
-                    </Button>
-                </Box>
-
                 <Typography
                     variant="h5"
                     sx={{
@@ -249,42 +227,33 @@ export const MembersManagement: React.FC<{ onBack: () => void }> = ({ onBack }) 
                         color: "text.primary",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "center",
+                        justifyContent: { xs: "center", sm: "flex-start" },
                         gap: 1.2,
-                        textAlign: "center",
-                        flex: 1,
+                        textAlign: { xs: "center", sm: "left" },
                     }}
                 >
                     👥 {t("menu_members", "Club Members Management")}
                 </Typography>
 
-                <Box
+                <Button
+                    variant="contained"
+                    color="primary"
+                    startIcon={<PersonAddIcon />}
+                    onClick={() => setOpenAddDialog(true)}
                     sx={{
-                        minWidth: { sm: 200 },
-                        display: "flex",
-                        justifyContent: { xs: "center", sm: "flex-end" },
+                        fontWeight: 900,
+                        minHeight: 44,
+                        borderRadius: 2.5,
+                        px: 2.5,
+                        bgcolor: "#002F6C",
+                        textTransform: "none",
+                        fontSize: "0.95rem",
+                        width: { xs: "100%", sm: "auto" },
+                        "&:hover": { bgcolor: "#001f4d" },
                     }}
                 >
-                    <Button
-                        variant="contained"
-                        color="primary"
-                        startIcon={<PersonAddIcon />}
-                        onClick={() => setOpenAddDialog(true)}
-                        sx={{
-                            fontWeight: 900,
-                            minHeight: 44,
-                            borderRadius: 2.5,
-                            px: 2.5,
-                            bgcolor: "#002F6C",
-                            textTransform: "none",
-                            fontSize: "0.95rem",
-                            width: { xs: "100%", sm: "auto" },
-                            "&:hover": { bgcolor: "#001f4d" },
-                        }}
-                    >
-                        {t("add_member", "Add Member")}
-                    </Button>
-                </Box>
+                    {t("add_member", "Add Member")}
+                </Button>
             </Stack>
 
             {loading ? (
