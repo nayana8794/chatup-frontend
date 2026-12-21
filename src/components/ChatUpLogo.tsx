@@ -22,7 +22,7 @@ export const ChatUpLogo: React.FC<ChatUpLogoProps> = ({
         <Box
             component="img"
             src={src}
-            alt="Club Logo"
+            alt="HeimoDESK Logo"
             sx={{
                 width: size,
                 height: size,
@@ -45,7 +45,7 @@ export const ChatUpTitle: React.FC<ChatUpTitleProps> = ({ color = "inherit" }) =
     const { t } = useTranslation();
     const fullName = t("app_name", "HeimoDESK");
 
-    if (fullName.toLowerCase().endsWith("DESK")) {
+    if (fullName.toLowerCase().endsWith("desk")) {
         const prefix = fullName.slice(0, -4);
         const suffix = fullName.slice(-4);
         return (
@@ -98,6 +98,12 @@ interface AnimatedHeroLogoProps {
 }
 
 export const AnimatedHeroLogo: React.FC<AnimatedHeroLogoProps> = ({ size = 110, showTitle = true }) => {
+    const { t } = useTranslation();
+    const fullName = t("app_name", "HeimoDESK");
+    const hasDeskSuffix = fullName.toLowerCase().endsWith("desk");
+    const prefix = hasDeskSuffix ? fullName.slice(0, -4) : fullName;
+    const suffix = hasDeskSuffix ? fullName.slice(-4) : "";
+
     return (
         <Box
             sx={{
@@ -238,26 +244,28 @@ export const AnimatedHeroLogo: React.FC<AnimatedHeroLogoProps> = ({ size = 110, 
                                 fontWeight: 900,
                                 color: "white",
                                 letterSpacing: 0.8,
-                                fontSize: { xs: "2.05rem", sm: "2.85rem" },
+                                fontSize: { xs: "1.85rem", sm: "2.75rem" },
                                 lineHeight: 1,
                                 display: "flex",
                                 alignItems: "center",
                                 textShadow: "0 10px 26px rgba(0, 0, 0, 0.65), 0 0 20px rgba(242, 169, 0, 0.25)",
                             }}
                         >
-                            Chat
-                            <Box
-                                component="span"
-                                sx={{
-                                    color: "#F2A900",
-                                    background: "linear-gradient(135deg, #F2A900 0%, #FFE082 55%, #F2A900 100%)",
-                                    WebkitBackgroundClip: "text",
-                                    WebkitTextFillColor: "transparent",
-                                    ml: "2px",
-                                }}
-                            >
-                                Up
-                            </Box>
+                            {prefix}
+                            {suffix && (
+                                <Box
+                                    component="span"
+                                    sx={{
+                                        color: "#F2A900",
+                                        background: "linear-gradient(135deg, #F2A900 0%, #FFE082 55%, #F2A900 100%)",
+                                        WebkitBackgroundClip: "text",
+                                        WebkitTextFillColor: "transparent",
+                                        ml: "1px",
+                                    }}
+                                >
+                                    {suffix}
+                                </Box>
+                            )}
                         </Typography>
                         <ChatUpVersionBadge version="v1.4.0" />
                     </Box>
