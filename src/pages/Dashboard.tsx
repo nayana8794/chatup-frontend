@@ -178,7 +178,6 @@ export const Dashboard: React.FC = () => {
     const [unpaidDuesCount, setUnpaidDuesCount] = useState(0);
 
     const showMobileBottomNav = isMobile && !isSuperAdmin && currentView !== "calling";
-    const showTopAppBar = currentView === "dashboard" || !isMobile || isSuperAdmin;
 
     useEffect(() => {
         window.scrollTo(0, 0);
@@ -288,11 +287,6 @@ export const Dashboard: React.FC = () => {
         logout();
     };
 
-    const handleGoHome = () => {
-        setPrefillInquiry(null);
-        setCurrentView("dashboard");
-    };
-
     const pendingInvitations = upcomingEvents.filter((ev) => !ev.my_rsvp);
     const confirmedEvents = upcomingEvents.filter(
         (ev) => ev.my_rsvp === "GOING" || ev.my_rsvp === "MAYBE"
@@ -328,7 +322,7 @@ export const Dashboard: React.FC = () => {
     const activeClubs = clubs.filter((c) => c.is_active).length;
     const totalPlatformUsers = clubs.reduce((acc, c) => acc + (c.member_count || 0), 0);
 
-    // Keep active video/audio call view 100% full-screen (no Top AppBar or Bottom Navigation Bar)
+    // Keep active video/audio call view 100% full-screen (no bottom navigation bar)
     if (currentView === "calling") {
         return (
             <Calling
@@ -344,146 +338,6 @@ export const Dashboard: React.FC = () => {
             />
         );
     }
-
-    const renderTopAppBar = () => (
-        <AppBar
-            position="sticky"
-            elevation={3}
-            sx={{
-                top: 0,
-                zIndex: 1200,
-                bgcolor: mode === "light" ? "primary.main" : "#1E1E1E",
-                pt: "max(10px, env(safe-area-inset-top, 0px))",
-                "@media print": { display: "none" },
-            }}
-        >
-            <Toolbar
-                sx={{
-                    justifyContent: "space-between",
-                    px: { xs: 1.5, sm: 2.5 },
-                    minHeight: { xs: 58, sm: 64 },
-                    gap: 1,
-                }}
-            >
-                <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center", minWidth: 0 }}>
-                    <Box
-                        onClick={handleGoHome}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") handleGoHome();
-                        }}
-                        sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 0.8,
-                            cursor: "pointer",
-                            borderRadius: 2,
-                            px: 0.5,
-                            py: 0.3,
-                            transition: "opacity 0.15s ease",
-                            "&:hover": { opacity: 0.9 },
-                        }}
-                    >
-                        <ChatUpLogo size={32} useClubCrest={!isSuperAdmin} />
-                        <ChatUpTitle color="white" />
-                        <ChatUpVersionBadge version="v1.4.0" />
-                    </Box>
-
-                    {isSuperAdmin && (
-                        <Chip
-                            label="Admin"
-                            size="small"
-                            sx={{ bgcolor: "#F2A900", color: "#000", fontWeight: 900, height: 20, fontSize: "0.7rem" }}
-                        />
-                    )}
-
-                    {/* Persistent Desktop Home Navigation Button on Sub-Pages */}
-                    {currentView !== "dashboard" && (
-                        <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={<HomeIcon fontSize="small" />}
-                            onClick={handleGoHome}
-                            sx={{
-                                display: { xs: "none", sm: "inline-flex" },
-                                color: "#FFFFFF",
-                                borderColor: "rgba(255, 255, 255, 0.45)",
-                                bgcolor: "rgba(255, 255, 255, 0.1)",
-                                fontWeight: 800,
-                                textTransform: "none",
-                                borderRadius: 2,
-                                px: 1.5,
-                                height: 34,
-                                "&:hover": {
-                                    borderColor: "#F2A900",
-                                    bgcolor: "rgba(242, 169, 0, 0.22)",
-                                },
-                            }}
-                        >
-                            {t("nav_home", "Home")}
-                        </Button>
-                    )}
-                </Stack>
-
-                <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center", flexShrink: 0 }}>
-                    <Select
-                        size="small"
-                        value={i18n.language}
-                        onChange={(e) => {
-                            const lang = e.target.value;
-                            i18n.changeLanguage(lang);
-                            localStorage.setItem("chatup_lang", lang);
-                        }}
-                        sx={{
-                            bgcolor: "background.paper",
-                            borderRadius: 2,
-                            fontSize: "0.82rem",
-                            "& .MuiSelect-select": { py: 0.4, px: 0.8 },
-                        }}
-                    >
-                        <MenuItem value="en">EN</MenuItem>
-                        <MenuItem value="fi">FI</MenuItem>
-                        <MenuItem value="sv">SV</MenuItem>
-                        <MenuItem value="de">DE</MenuItem>
-                    </Select>
-
-                    <Tooltip title={mode === "dark" ? t("light_mode") : t("dark_mode")}>
-                        <IconButton
-                            onClick={toggleColorMode}
-                            color="inherit"
-                            size="small"
-                            sx={{
-                                bgcolor: "rgba(255,255,255,0.12)",
-                                "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
-                                p: 0.7,
-                            }}
-                        >
-                            {mode === "dark" ? <Brightness7Icon fontSize="small" /> : <Brightness4Icon fontSize="small" />}
-                        </IconButton>
-                    </Tooltip>
-
-                    <Button
-                        variant="contained"
-                        color="error"
-                        onClick={handleLogout}
-                        startIcon={<LogoutIcon />}
-                        sx={{
-                            fontWeight: 900,
-                            borderRadius: 2.5,
-                            height: 34,
-                            minWidth: { xs: 40, sm: "auto" },
-                            px: { xs: 1, sm: 2 },
-                            fontSize: "0.85rem",
-                            "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.8 } },
-                        }}
-                    >
-                        <Box sx={{ display: { xs: "none", sm: "inline" } }}>{t("logout")}</Box>
-                    </Button>
-                </Stack>
-            </Toolbar>
-        </AppBar>
-    );
 
     const renderSubPageWrapper = (component: React.ReactNode, isFullHeightFlex = false) => {
         if (isFullHeightFlex && showMobileBottomNav) {
@@ -509,10 +363,10 @@ export const Dashboard: React.FC = () => {
         return (
             <Box
                 sx={{
-                    flex: 1,
+                    minHeight: "100vh",
                     bgcolor: "background.default",
                     color: "text.primary",
-                    pt: showTopAppBar ? 0 : "max(12px, env(safe-area-inset-top, 0px))",
+                    pt: "max(12px, env(safe-area-inset-top, 0px))",
                     pb: showMobileBottomNav
                         ? "calc(82px + max(10px, env(safe-area-inset-bottom, 0px)))"
                         : 4,
@@ -627,13 +481,16 @@ export const Dashboard: React.FC = () => {
 
     const renderActiveView = () => {
         if (currentView === "members") {
-            return renderSubPageWrapper(<MembersManagement onBack={handleGoHome} />);
+            return renderSubPageWrapper(<MembersManagement onBack={() => setCurrentView("dashboard")} />);
         }
 
         if (currentView === "admin") {
             return renderSubPageWrapper(
                 <SuperAdminConsole
-                    onBack={handleGoHome}
+                    onBack={() => {
+                        setPrefillInquiry(null);
+                        setCurrentView("dashboard");
+                    }}
                     initialTab={adminInitialTab}
                     prefillInquiry={prefillInquiry}
                 />
@@ -643,7 +500,7 @@ export const Dashboard: React.FC = () => {
         if (currentView === "inquiries") {
             return renderSubPageWrapper(
                 <PilotInquiriesView
-                    onBack={handleGoHome}
+                    onBack={() => setCurrentView("dashboard")}
                     onOnboardInquiry={(inquiry) => {
                         setPrefillInquiry(inquiry);
                         setAdminInitialTab(1);
@@ -654,17 +511,17 @@ export const Dashboard: React.FC = () => {
         }
 
         if (currentView === "mom") {
-            return renderSubPageWrapper(<MeetingMinutes onBack={handleGoHome} />);
+            return renderSubPageWrapper(<MeetingMinutes onBack={() => setCurrentView("dashboard")} />);
         }
 
         if (currentView === "chat") {
-            return renderSubPageWrapper(<Chat onBack={handleGoHome} />, true);
+            return renderSubPageWrapper(<Chat onBack={() => setCurrentView("dashboard")} />, true);
         }
 
         if (currentView === "events") {
             return renderSubPageWrapper(
                 <Events
-                    onBack={handleGoHome}
+                    onBack={() => setCurrentView("dashboard")}
                     onJoinVideoRoom={(roomId, isInitiator) => {
                         setCallingRoomId(roomId);
                         setCallingType("video");
@@ -676,29 +533,29 @@ export const Dashboard: React.FC = () => {
         }
 
         if (currentView === "proposals") {
-            return renderSubPageWrapper(<EventProposals onBack={handleGoHome} />);
+            return renderSubPageWrapper(<EventProposals onBack={() => setCurrentView("dashboard")} />);
         }
 
         if (currentView === "dues") {
-            return renderSubPageWrapper(<MembershipDues onBack={handleGoHome} />);
+            return renderSubPageWrapper(<MembershipDues onBack={() => setCurrentView("dashboard")} />);
         }
 
         if (currentView === "voting") {
-            return renderSubPageWrapper(<Voting onBack={handleGoHome} />);
+            return renderSubPageWrapper(<Voting onBack={() => setCurrentView("dashboard")} />);
         }
 
         if (currentView === "documents") {
-            return renderSubPageWrapper(<Documents onBack={handleGoHome} />);
+            return renderSubPageWrapper(<Documents onBack={() => setCurrentView("dashboard")} />);
         }
 
         if (currentView === "bookkeeping") {
-            return renderSubPageWrapper(<Bookkeeping onBack={handleGoHome} />);
+            return renderSubPageWrapper(<Bookkeeping onBack={() => setCurrentView("dashboard")} />);
         }
 
         return (
             <Box
                 sx={{
-                    flex: 1,
+                    minHeight: "100vh",
                     bgcolor: "background.default",
                     overflowX: "hidden",
                     pb: showMobileBottomNav
@@ -706,6 +563,110 @@ export const Dashboard: React.FC = () => {
                         : 5,
                 }}
             >
+                {/* Top App Bar */}
+                <AppBar
+                    position="sticky"
+                    elevation={3}
+                    sx={{
+                        top: 0,
+                        zIndex: 1200,
+                        bgcolor: mode === "light" ? "primary.main" : "#1E1E1E",
+                        pt: "max(10px, env(safe-area-inset-top, 0px))",
+                    }}
+                >
+                    <Toolbar
+                        sx={{
+                            justifyContent: "space-between",
+                            px: { xs: 1.5, sm: 2.5 },
+                            minHeight: { xs: 58, sm: 64 },
+                            gap: 1,
+                        }}
+                    >
+                        <Typography
+                            variant="h6"
+                            sx={{
+                                fontWeight: 900,
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 0.8,
+                                fontSize: { xs: "1.05rem", sm: "1.35rem" },
+                                letterSpacing: 0.3,
+                                color: "white",
+                            }}
+                        >
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
+                                <ChatUpLogo size={32} useClubCrest={!isSuperAdmin} />
+                                <ChatUpTitle color="white" />
+                                <ChatUpVersionBadge version="v1.4.0" />
+                            </Box>
+                            {isSuperAdmin && (
+                                <Chip
+                                    label="Admin"
+                                    size="small"
+                                    sx={{ ml: 0.2, bgcolor: "#F2A900", color: "#000", fontWeight: 900, height: 20, fontSize: "0.7rem" }}
+                                />
+                            )}
+                        </Typography>
+
+                        <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center", flexShrink: 0 }}>
+                            <Select
+                                size="small"
+                                value={i18n.language}
+                                onChange={(e) => {
+                                    const lang = e.target.value;
+                                    i18n.changeLanguage(lang);
+                                    localStorage.setItem("chatup_lang", lang);
+                                }}
+                                sx={{
+                                    bgcolor: "background.paper",
+                                    borderRadius: 2,
+                                    fontSize: "0.82rem",
+                                    "& .MuiSelect-select": { py: 0.4, px: 0.8 },
+                                }}
+                            >
+                                <MenuItem value="en">EN</MenuItem>
+                                <MenuItem value="fi">FI</MenuItem>
+                                <MenuItem value="sv">SV</MenuItem>
+                                <MenuItem value="de">DE</MenuItem>
+                            </Select>
+
+                            <Tooltip title={mode === "dark" ? t("light_mode") : t("dark_mode")}>
+                                <IconButton
+                                    onClick={toggleColorMode}
+                                    color="inherit"
+                                    size="small"
+                                    sx={{
+                                        bgcolor: "rgba(255,255,255,0.12)",
+                                        "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
+                                        p: 0.7,
+                                    }}
+                                >
+                                    {mode === "dark" ? <Brightness7Icon fontSize="small" /> : <Brightness4Icon fontSize="small" />}
+                                </IconButton>
+                            </Tooltip>
+
+                            <Button
+                                variant="contained"
+                                color="error"
+                                onClick={handleLogout}
+                                startIcon={<LogoutIcon />}
+                                sx={{
+                                    fontWeight: 900,
+                                    borderRadius: 2.5,
+                                    height: 34,
+                                    minWidth: { xs: 40, sm: "auto" },
+                                    px: { xs: 1, sm: 2 },
+                                    fontSize: "0.85rem",
+                                    "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.8 } },
+                                }}
+                            >
+                                <Box sx={{ display: { xs: "none", sm: "inline" } }}>{t("logout")}</Box>
+                            </Button>
+                        </Stack>
+                    </Toolbar>
+                </AppBar>
+
+                {/* Main Container */}
                 <Container maxWidth="lg" sx={{ mt: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
                     {/* Welcome Profile Banner */}
                     <Paper
@@ -1006,7 +967,7 @@ export const Dashboard: React.FC = () => {
                                 </Card>
                             </Box>
 
-                            {/* Super Admin Action Cards */}
+                            {/* Super Admin Action Cards (3-Card Symmetrical Bento Grid with Pilot Inquiries) */}
                             <Box
                                 sx={{
                                     display: "grid",
@@ -1408,8 +1369,7 @@ export const Dashboard: React.FC = () => {
     };
 
     return (
-        <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
-            {showTopAppBar && renderTopAppBar()}
+        <>
             {renderActiveView()}
 
             {/* Persistent Mobile 5-Slot Luxury Bottom Navigation Bar (All Club Member Views) */}
@@ -1789,6 +1749,6 @@ export const Dashboard: React.FC = () => {
             )}
             <IncomingCallModal onAcceptCall={handleAcceptIncomingCall} />
             <ChangePasswordModal />
-        </Box>
+        </>
     );
 };

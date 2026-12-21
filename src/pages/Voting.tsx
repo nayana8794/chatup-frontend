@@ -27,6 +27,7 @@ import {
     FormControl,
     FormLabel,
 } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import AddIcon from "@mui/icons-material/Add";
 import LockIcon from "@mui/icons-material/Lock";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
@@ -60,7 +61,7 @@ interface Poll {
     options: PollOption[];
 }
 
-export const Voting: React.FC<{ onBack?: () => void }> = () => {
+export const Voting: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
@@ -186,16 +187,35 @@ export const Voting: React.FC<{ onBack?: () => void }> = () => {
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2, sm: 3 } }}>
-            {/* Compact Header Bar */}
+            {/* Unified Responsive Header: Exact layout as Events screen (Image 2) */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
-                    justifyContent: isOfficer ? "space-between" : "center",
+                    justifyContent: "space-between",
                     alignItems: { xs: "stretch", sm: "center" },
                     mb: 3,
                 }}
             >
+                <Button
+                    startIcon={<ArrowBackIcon />}
+                    onClick={onBack}
+                    variant="outlined"
+                    sx={{
+                        fontWeight: 800,
+                        minHeight: 44,
+                        borderRadius: 2.5,
+                        px: 2.5,
+                        textTransform: "none",
+                        fontSize: "0.95rem",
+                        borderColor: "rgba(0, 47, 108, 0.35)",
+                        color: "primary.main",
+                        width: { xs: "100%", sm: "auto" },
+                    }}
+                >
+                    {t("back_to_dashboard", "Back to Dashboard")}
+                </Button>
+
                 <Typography
                     variant="h5"
                     sx={{
@@ -204,15 +224,16 @@ export const Voting: React.FC<{ onBack?: () => void }> = () => {
                         color: "text.primary",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: { xs: "center", sm: isOfficer ? "flex-start" : "center" },
+                        justifyContent: "center",
                         gap: 1.2,
-                        textAlign: { xs: "center", sm: isOfficer ? "left" : "center" },
+                        textAlign: "center",
+                        flex: 1,
                     }}
                 >
                     🗳️ {t("secret_voting_title", "Democratic Secret Voting")}
                 </Typography>
 
-                {isOfficer && (
+                {isOfficer ? (
                     <Button
                         variant="contained"
                         startIcon={<AddIcon />}
@@ -231,10 +252,12 @@ export const Voting: React.FC<{ onBack?: () => void }> = () => {
                     >
                         {t("btn_create_ballot", "Create Election Ballot")}
                     </Button>
+                ) : (
+                    <Box sx={{ width: { xs: 0, sm: 140 }, display: { xs: "none", sm: "block" } }} />
                 )}
             </Stack>
 
-            {/* Clean Underline Tabs */}
+            {/* Clean Underline Tabs matching Events Screen (Image 2) */}
             <Box sx={{ borderBottom: 2, borderColor: "divider", mb: 3.5 }}>
                 <Tabs
                     value={tabIndex}

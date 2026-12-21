@@ -33,6 +33,7 @@ import {
     FormControl,
     FormLabel,
 } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
@@ -104,9 +105,9 @@ interface Attendee {
 }
 
 export const Events: React.FC<{
-    onBack?: () => void;
+    onBack: () => void;
     onJoinVideoRoom?: (roomId: string, isInitiator?: boolean) => void;
-}> = ({ onJoinVideoRoom }) => {
+}> = ({ onBack, onJoinVideoRoom }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
@@ -455,7 +456,7 @@ export const Events: React.FC<{
 
     return (
         <Container maxWidth="xl" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 1.5, sm: 3 } }}>
-            {/* Compact Header Bar */}
+            {/* Header Bar */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
@@ -465,6 +466,15 @@ export const Events: React.FC<{
                     mb: 2.5,
                 }}
             >
+                <Button
+                    startIcon={<ArrowBackIcon />}
+                    onClick={onBack}
+                    variant="outlined"
+                    sx={{ fontWeight: "bold", minHeight: 48 }}
+                >
+                    {t("back_to_dashboard")}
+                </Button>
+
                 <Typography variant="h5" sx={{ fontWeight: 800, textAlign: { xs: "center", sm: "left" } }}>
                     📅 {t("events_title")}
                 </Typography>

@@ -82,7 +82,7 @@ interface LockHolder {
     user_role: string;
 }
 
-export const MeetingMinutes: React.FC<{ onBack?: () => void }> = () => {
+export const MeetingMinutes: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { clubName, orgHeader } = useAppTheme();
@@ -355,34 +355,34 @@ export const MeetingMinutes: React.FC<{ onBack?: () => void }> = () => {
         canEdit ? m.status === tab : m.status === "PUBLISHED"
     );
 
-    const showWriteButton = canEdit && mainTab === "MINUTES";
-
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
-            {/* Top Header Bar in List View */}
+            {/* Top Navigation Bar in List View */}
             {view === "list" && (
                 <>
                     <Stack
                         direction={{ xs: "column", sm: "row" }}
                         spacing={2}
                         sx={{
-                            justifyContent: showWriteButton ? "space-between" : "center",
+                            justifyContent: "space-between",
                             alignItems: { xs: "stretch", sm: "center" },
                             mb: 3,
                         }}
                     >
-                        <Typography
-                            variant="h5"
-                            sx={{
-                                fontWeight: 900,
-                                textAlign: { xs: "center", sm: showWriteButton ? "left" : "center" },
-                                color: "primary.main",
-                            }}
+                        <Button
+                            startIcon={<ArrowBackIcon />}
+                            onClick={onBack}
+                            variant="outlined"
+                            sx={{ fontWeight: 800, minHeight: 48, borderRadius: 2.5 }}
                         >
+                            {t("back_to_dashboard", "Back to Dashboard")}
+                        </Button>
+
+                        <Typography variant="h5" sx={{ fontWeight: 900, textAlign: "center", color: "primary.main" }}>
                             📜 {t("mom_title", "Meeting Minutes & Document Archive")}
                         </Typography>
 
-                        {showWriteButton && (
+                        {canEdit && mainTab === "MINUTES" ? (
                             <Button
                                 variant="contained"
                                 color="primary"
@@ -392,6 +392,8 @@ export const MeetingMinutes: React.FC<{ onBack?: () => void }> = () => {
                             >
                                 {t("new_minute", "Write New Minutes")}
                             </Button>
+                        ) : (
+                            <Box sx={{ width: { xs: 0, sm: 160 }, display: { xs: "none", sm: "block" } }} />
                         )}
                     </Stack>
 
@@ -749,7 +751,7 @@ export const MeetingMinutes: React.FC<{ onBack?: () => void }> = () => {
                 </Box>
             )}
 
-            {/* ================= SECTION D: MOM EDITOR VIEW ================= */}
+            {/* ================= SECTION D: MS WORD-STYLE EDITOR VIEW ================= */}
             {view === "editor" && (
                 <Box>
                     <Stack

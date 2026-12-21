@@ -23,6 +23,7 @@ import {
     FormControlLabel,
     Switch,
 } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import SearchIcon from "@mui/icons-material/Search";
 import FolderSpecialIcon from "@mui/icons-material/FolderSpecial";
@@ -79,7 +80,7 @@ const getFileIcon = (fileType: string) => {
     return <InsertDriveFileIcon sx={{ fontSize: 36, color: "#f57c00" }} />;
 };
 
-export const Documents: React.FC<{ onBack?: () => void }> = () => {
+export const Documents: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
@@ -186,16 +187,37 @@ export const Documents: React.FC<{ onBack?: () => void }> = () => {
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2, sm: 3.5 }, px: { xs: 1.5, sm: 3 } }}>
-            {/* Compact Top Header Bar */}
+            {/* Top Header Bar: Center-Aligned Title matching Events & Voting */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
-                    justifyContent: isOfficer ? "space-between" : "center",
+                    justifyContent: "space-between",
                     alignItems: { xs: "stretch", sm: "center" },
                     mb: 3,
                 }}
             >
+                <Box sx={{ minWidth: { sm: 200 } }}>
+                    <Button
+                        startIcon={<ArrowBackIcon />}
+                        onClick={onBack}
+                        variant="outlined"
+                        sx={{
+                            fontWeight: 800,
+                            minHeight: 44,
+                            borderRadius: 2.5,
+                            px: 2.5,
+                            textTransform: "none",
+                            fontSize: "0.95rem",
+                            borderColor: "rgba(0, 47, 108, 0.35)",
+                            color: "primary.main",
+                            width: { xs: "100%", sm: "auto" },
+                        }}
+                    >
+                        {t("back_to_dashboard", "Back to Dashboard")}
+                    </Button>
+                </Box>
+
                 <Typography
                     variant="h5"
                     sx={{
@@ -204,35 +226,46 @@ export const Documents: React.FC<{ onBack?: () => void }> = () => {
                         color: "text.primary",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: { xs: "center", sm: isOfficer ? "flex-start" : "center" },
+                        justifyContent: "center",
                         gap: 1.2,
-                        textAlign: { xs: "center", sm: isOfficer ? "left" : "center" },
+                        textAlign: "center",
+                        flex: 1,
                     }}
                 >
                     📁 {t("documents_title", "Document & Certificate Repository")}
                 </Typography>
 
-                {isOfficer && (
-                    <Button
-                        variant="contained"
-                        color="primary"
-                        startIcon={<UploadFileIcon />}
-                        onClick={() => setOpenUpload(true)}
-                        sx={{
-                            fontWeight: 900,
-                            minHeight: 44,
-                            borderRadius: 2.5,
-                            px: 2.5,
-                            bgcolor: "#002F6C",
-                            textTransform: "none",
-                            fontSize: "0.95rem",
-                            width: { xs: "100%", sm: "auto" },
-                            "&:hover": { bgcolor: "#001f4d" },
-                        }}
-                    >
-                        {t("upload_document_btn", "Upload Document")}
-                    </Button>
-                )}
+                <Box
+                    sx={{
+                        minWidth: { sm: 200 },
+                        display: "flex",
+                        justifyContent: { xs: "center", sm: "flex-end" },
+                    }}
+                >
+                    {isOfficer ? (
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            startIcon={<UploadFileIcon />}
+                            onClick={() => setOpenUpload(true)}
+                            sx={{
+                                fontWeight: 900,
+                                minHeight: 44,
+                                borderRadius: 2.5,
+                                px: 2.5,
+                                bgcolor: "#002F6C",
+                                textTransform: "none",
+                                fontSize: "0.95rem",
+                                width: { xs: "100%", sm: "auto" },
+                                "&:hover": { bgcolor: "#001f4d" },
+                            }}
+                        >
+                            {t("upload_document_btn", "Upload Document")}
+                        </Button>
+                    ) : (
+                        <Box sx={{ width: 0, display: { xs: "none", sm: "block" } }} />
+                    )}
+                </Box>
             </Stack>
 
             {/* Search & Category Filter Bar */}

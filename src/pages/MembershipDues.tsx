@@ -25,6 +25,7 @@ import {
     Alert,
     LinearProgress,
 } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import ReceiptIcon from "@mui/icons-material/Receipt";
@@ -97,7 +98,7 @@ interface BatchSummary {
     total_collected: number;
 }
 
-export const MembershipDues: React.FC<{ onBack?: () => void }> = () => {
+export const MembershipDues: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { t } = useTranslation();
     const { user } = useAuth();
     const { lastEvent } = useRealtime();
@@ -370,16 +371,39 @@ export const MembershipDues: React.FC<{ onBack?: () => void }> = () => {
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2, sm: 3 } }}>
-            {/* Compact Top Header Bar */}
+            {/* Top Header Bar: 100% Center-Aligned on Desktop matching Events & Voting */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
-                    justifyContent: hasManagementAccess ? "space-between" : "center",
+                    justifyContent: "space-between",
                     alignItems: { xs: "stretch", sm: "center" },
                     mb: 3.5,
                 }}
             >
+                {/* Left Slot: Back Button with Balanced Sizing */}
+                <Box sx={{ minWidth: { sm: 200 } }}>
+                    <Button
+                        startIcon={<ArrowBackIcon />}
+                        onClick={onBack}
+                        variant="outlined"
+                        sx={{
+                            fontWeight: 800,
+                            minHeight: 44,
+                            borderRadius: 2.5,
+                            px: 2.5,
+                            textTransform: "none",
+                            fontSize: "0.95rem",
+                            borderColor: "rgba(0, 47, 108, 0.35)",
+                            color: "primary.main",
+                            width: { xs: "100%", sm: "auto" },
+                        }}
+                    >
+                        {t("back_to_dashboard", "Back to Dashboard")}
+                    </Button>
+                </Box>
+
+                {/* Center Slot: 100% Mathematically Centered Title */}
                 <Typography
                     variant="h5"
                     sx={{
@@ -388,60 +412,63 @@ export const MembershipDues: React.FC<{ onBack?: () => void }> = () => {
                         color: "text.primary",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: { xs: "center", sm: hasManagementAccess ? "flex-start" : "center" },
+                        justifyContent: "center",
                         gap: 1.2,
-                        textAlign: { xs: "center", sm: hasManagementAccess ? "left" : "center" },
+                        textAlign: "center",
+                        flex: 1,
                     }}
                 >
                     💶 {t("dues_title", "Membership Dues & Club Treasury")}
                 </Typography>
 
-                {hasManagementAccess && (
-                    <Box
-                        sx={{
-                            display: "flex",
-                            justifyContent: { xs: "center", sm: "flex-end" },
-                            alignItems: "center",
-                        }}
-                    >
-                        {isTreasurer ? (
-                            <Button
-                                variant="contained"
-                                color="primary"
-                                startIcon={<AddCardIcon />}
-                                onClick={() => setOpenBatchModal(true)}
-                                sx={{
-                                    fontWeight: 900,
-                                    minHeight: 44,
-                                    borderRadius: 2.5,
-                                    px: 2.5,
-                                    bgcolor: "#002F6C",
-                                    textTransform: "none",
-                                    fontSize: "0.95rem",
-                                    width: { xs: "100%", sm: "auto" },
-                                    "&:hover": { bgcolor: "#001f4d" },
-                                }}
-                            >
-                                {t("batch_generate_btn", "Generate Dues Batch")}
-                            </Button>
-                        ) : (
-                            <Chip
-                                label={t("executive_oversight", "Executive Oversight")}
-                                color="primary"
-                                size="medium"
-                                sx={{
-                                    fontWeight: 800,
-                                    fontSize: "0.82rem",
-                                    px: 1,
-                                    py: 0.5,
-                                    bgcolor: "#002F6C",
-                                    color: "white",
-                                    boxShadow: "0 2px 6px rgba(0, 47, 108, 0.25)",
-                                }}
-                            />
-                        )}
-                    </Box>
-                )}
+                {/* Right Slot: Right-Aligned Executive Oversight Chip or Treasurer Action */}
+                <Box
+                    sx={{
+                        minWidth: { sm: 200 },
+                        display: "flex",
+                        justifyContent: { xs: "center", sm: "flex-end" },
+                        alignItems: "center",
+                    }}
+                >
+                    {isTreasurer ? (
+                        <Button
+                            variant="contained"
+                            color="primary"
+                            startIcon={<AddCardIcon />}
+                            onClick={() => setOpenBatchModal(true)}
+                            sx={{
+                                fontWeight: 900,
+                                minHeight: 44,
+                                borderRadius: 2.5,
+                                px: 2.5,
+                                bgcolor: "#002F6C",
+                                textTransform: "none",
+                                fontSize: "0.95rem",
+                                width: { xs: "100%", sm: "auto" },
+                                "&:hover": { bgcolor: "#001f4d" },
+                            }}
+                        >
+                            {t("batch_generate_btn", "Generate Dues Batch")}
+                        </Button>
+                    ) : isPresident ? (
+                        <Chip
+                            label={t("executive_oversight", "Executive Oversight")}
+                            color="primary"
+                            size="medium"
+                            sx={{
+                                fontWeight: 800,
+                                fontSize: "0.82rem",
+                                px: 1,
+                                py: 0.5,
+                                bgcolor: "#002F6C",
+                                color: "white",
+                                boxShadow: "0 2px 6px rgba(0, 47, 108, 0.25)",
+                            }}
+                        />
+                    ) : (
+                        <Box sx={{ width: 0, display: { xs: "none", sm: "block" } }} />
+                    )}
+                </Box>
             </Stack>
 
             {copiedText && (
