@@ -1757,7 +1757,7 @@ export const SuperAdminConsole: React.FC<{
                                     label="Sender / From Email Address"
                                     value={pricingConfig.smtp_from_email || ""}
                                     onChange={(e) => setPricingConfig({ ...pricingConfig, smtp_from_email: e.target.value })}
-                                    placeholder="noreply@chatup.fi"
+                                    placeholder="noreply@heimodesk.fi"
                                 />
                             </Stack>
                         </Card>
@@ -2037,7 +2037,7 @@ export const SuperAdminConsole: React.FC<{
                 <DialogActions sx={{ p: 2, justifyContent: "space-between" }}>
                     <Button
                         startIcon={copied ? <CheckCircleIcon color="success" /> : <ContentCopyIcon />}
-                        onClick={() => copyToClipboard(`ChatUp Portal: https://chatup.fi\nEmail: ${credentials?.email}\nPassword: ${credentials?.temp_password}`)}
+                        onClick={() => copyToClipboard(`HeimoDESK Portal: https://chatup.fi\nEmail: ${credentials?.email}\nPassword: ${credentials?.temp_password}`)}
                         sx={{ fontWeight: 800 }}
                     >
                         {copied ? t("copied", "Copied!") : t("copy_credentials", "Copy Credentials")}
