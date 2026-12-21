@@ -159,6 +159,18 @@ const ParticipantVideoTile: React.FC<{
 
         const showVideo = isScreenShare || (callType === "video" && isVideoEnabled && hasLiveVideoTrack);
 
+        const tryPlayVideo = useCallback(() => {
+            const video = videoRef.current;
+            if (!video) return;
+            video.play().catch(() => {
+                // Fallback if mobile browser autoplay blocks unmuted video element
+                if (!video.muted) {
+                    video.muted = true;
+                    video.play().catch(() => { });
+                }
+            });
+        }, []);
+
         useEffect(() => {
             const video = videoRef.current;
             if (!video || !stream || !showVideo) return;
@@ -171,8 +183,17 @@ const ParticipantVideoTile: React.FC<{
             video.setAttribute("playsinline", "true");
             video.setAttribute("webkit-playsinline", "true");
 
-            video.play().catch(() => { });
-        }, [stream, isLocal, isScreenShare, showVideo]);
+            tryPlayVideo();
+
+            const handleAddTrack = () => {
+                video.srcObject = stream;
+                tryPlayVideo();
+            };
+            stream.addEventListener("addtrack", handleAddTrack);
+            return () => {
+                stream.removeEventListener("addtrack", handleAddTrack);
+            };
+        }, [stream, isLocal, isScreenShare, showVideo, tryPlayVideo]);
 
         return (
             <Box
@@ -196,6 +217,8 @@ const ParticipantVideoTile: React.FC<{
                         autoPlay
                         playsInline
                         muted={isLocal && !isScreenShare}
+                        onLoadedMetadata={tryPlayVideo}
+                        onCanPlay={tryPlayVideo}
                         style={{
                             width: "100%",
                             height: "100%",
@@ -407,6 +430,7 @@ export const Calling: React.FC<{
         [peerId: string]: { audioMuted: boolean; videoEnabled: boolean; isScreenSharing: boolean };
     }>({});
     const iceCandidateBuffersRef = useRef<{ [peerId: string]: RTCIceCandidateInit[] }>({});
+    const existingPeerFallbackTimersRef = useRef<{ [peerId: string]: ReturnType<typeof setTimeout> }>({});
     const wsRef = useRef<WebSocket | null>(null);
     const currentRoomIdRef = useRef<string | null>(initialRoomId ?? null);
     const hasConnectedAnyPeerRef = useRef<boolean>(false);
@@ -561,6 +585,10 @@ export const Calling: React.FC<{
 
     const closePeerByKey = useCallback((peerId: string) => {
         const keyLower = peerId.toLowerCase();
+        if (existingPeerFallbackTimersRef.current[keyLower]) {
+            clearTimeout(existingPeerFallbackTimersRef.current[keyLower]);
+            delete existingPeerFallbackTimersRef.current[keyLower];
+        }
         Object.keys(peerConnectionsRef.current).forEach((k) => {
             if (k.toLowerCase() === keyLower) {
                 try { peerConnectionsRef.current[k].close(); } catch { }
@@ -580,6 +608,9 @@ export const Calling: React.FC<{
         setSelectedNewHostId("");
         setScreenShareRequests([]);
         hasConnectedAnyPeerRef.current = false;
+
+        Object.values(existingPeerFallbackTimersRef.current).forEach((tid) => clearTimeout(tid));
+        existingPeerFallbackTimersRef.current = {};
 
         if (screenStreamRef.current) {
             screenStreamRef.current.getTracks().forEach((tr) => tr.stop());
@@ -617,11 +648,13 @@ export const Calling: React.FC<{
             const ws = wsRef.current;
             wsRef.current = null;
             if (ws.readyState === WebSocket.OPEN) {
-                try { ws.send(JSON.stringify({ type: "hangup" })); } catch { }
+                try {
+                    ws.send(JSON.stringify({ type: "hangup", peer_id: user?.user_id }));
+                } catch { }
                 ws.close();
             }
         }
-    }, []);
+    }, [user?.user_id]);
 
     useEffect(() => {
         return () => {
@@ -697,6 +730,11 @@ export const Calling: React.FC<{
         forceRecreate = false
     ): RTCPeerConnection => {
         const peerKey = targetPeerId.toLowerCase();
+
+        if (existingPeerFallbackTimersRef.current[peerKey]) {
+            clearTimeout(existingPeerFallbackTimersRef.current[peerKey]);
+            delete existingPeerFallbackTimersRef.current[peerKey];
+        }
 
         if (forceRecreate) {
             closePeerByKey(peerKey);
@@ -793,6 +831,29 @@ export const Calling: React.FC<{
                         target_peer_id: targetPeerId,
                     })
                 );
+            }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+            if (pc.iceConnectionState === "failed" && wsRef.current?.readyState === WebSocket.OPEN) {
+                void (async () => {
+                    try {
+                        const offer = await pc.createOffer({ iceRestart: true });
+                        await pc.setLocalDescription(offer);
+                        if (wsRef.current?.readyState === WebSocket.OPEN) {
+                            wsRef.current.send(
+                                JSON.stringify({
+                                    type: "offer",
+                                    offer: pc.localDescription,
+                                    sender_id: user?.user_id,
+                                    sender_name: user?.full_name,
+                                    sender_role: user?.role,
+                                    target_peer_id: targetPeerId,
+                                })
+                            );
+                        }
+                    } catch { }
+                })();
             }
         };
 
@@ -1096,13 +1157,28 @@ export const Calling: React.FC<{
             }
 
             if (type === "existing-peer") {
-                const pId = String(msg.peer_id || "").toLowerCase();
+                const pId = String(msg.peer_id || "");
+                const pKey = pId.toLowerCase();
+                const pName = (msg.peer_name as string) || "Member";
+                const pRole = (msg.peer_role as string) || "MEMBER";
                 const pIsHost = Boolean(msg.is_host);
+
                 setRemoteParticipants((prev) =>
                     prev.map((p) =>
-                        p.peerId.toLowerCase() === pId ? { ...p, isHost: pIsHost } : p
+                        p.peerId.toLowerCase() === pKey ? { ...p, isHost: pIsHost } : p
                     )
                 );
+
+                // Fallback: if the existing peer doesn't initiate an offer within 1.5s, proactively negotiate
+                if (existingPeerFallbackTimersRef.current[pKey]) {
+                    clearTimeout(existingPeerFallbackTimersRef.current[pKey]);
+                }
+                existingPeerFallbackTimersRef.current[pKey] = setTimeout(() => {
+                    delete existingPeerFallbackTimersRef.current[pKey];
+                    if (!peerConnectionsRef.current[pKey] && wsRef.current?.readyState === WebSocket.OPEN) {
+                        getOrCreatePeerConnection(pId, pName, pRole, true, pIsHost, false);
+                    }
+                }, 1500);
                 return;
             }
 
@@ -1126,7 +1202,7 @@ export const Calling: React.FC<{
 
                 let pc = getOrCreatePeerConnection(senderId, senderName, senderRole, false);
                 if (pc.signalingState !== "stable") {
-                    // Cleanly recover from glare / stale half-open state on rapid rejoin
+                    // Polite peer glare recovery: if the incoming offer collides with our fallback offer, recreate cleanly
                     pc = getOrCreatePeerConnection(senderId, senderName, senderRole, false, false, true);
                 }
 
@@ -1214,6 +1290,8 @@ export const Calling: React.FC<{
             } else if (type === "peer-left" || type === "hangup") {
                 const pId = String(msg.peer_id || "");
                 const pIdLower = pId.toLowerCase();
+                if (!pIdLower) return;
+
                 closePeerByKey(pIdLower);
                 delete peerMediaStatesRef.current[pIdLower];
 
