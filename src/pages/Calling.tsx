@@ -23,6 +23,7 @@ import {
     Drawer,
     Divider,
     Tooltip,
+    Snackbar,
     keyframes,
     useMediaQuery,
     useTheme,
@@ -352,6 +353,7 @@ export const Calling: React.FC<{
     const [canShareScreen, setCanShareScreen] = useState<boolean>(initialIsInitiator);
     const [screenShareAllowedIds, setScreenShareAllowedIds] = useState<string[]>([]);
     const [hostExitDialogOpen, setHostExitDialogOpen] = useState(false);
+    const [callToast, setCallToast] = useState<string | null>(null);
 
     // Lobby dialogs: 1-on-1 & Selected Group Call
     const [membersOpen, setMembersOpen] = useState(false);
@@ -810,12 +812,12 @@ export const Calling: React.FC<{
                 if (targetId === myUserIdLower) {
                     setCanShareScreen(allowed);
                     if (allowed) {
-                        alert(t("call_screen_share_granted", "The host has granted you permission to share your screen."));
+                        setCallToast(t("call_screen_share_granted", "Host granted you screen share permission!"));
                     } else {
                         if (isScreenSharingRef.current) {
                             stopScreenShare(false);
                         }
-                        alert(t("call_screen_share_revoked", "The host has revoked your screen share permission."));
+                        setCallToast(t("call_screen_share_revoked", "Host revoked your screen share permission."));
                     }
                 }
                 return;
@@ -984,13 +986,13 @@ export const Calling: React.FC<{
                 audioTracks.forEach((tr) => { tr.enabled = false; });
                 setAudioMuted(true);
                 broadcastMuteState(true);
-                alert(t("call_host_muted_you", "The President / Host has muted your microphone."));
+                setCallToast(t("call_host_muted_you", "The President / Host has muted your microphone."));
             } else if (type === "force-stop-video") {
                 const videoTracks = localStreamRef.current?.getVideoTracks() ?? [];
                 videoTracks.forEach((tr) => { tr.enabled = false; tr.stop(); });
                 setVideoMuted(true);
                 broadcastVideoState(false);
-                alert(t("call_host_stopped_cam", "The President / Host has turned off your camera."));
+                setCallToast(t("call_host_stopped_cam", "The President / Host has turned off your camera."));
             } else if (type === "force-kick") {
                 alert(t("call_host_kicked_you", "You have been removed from the meeting by the President / Host."));
                 handleExplicitHangUp(false);
@@ -1097,7 +1099,7 @@ export const Calling: React.FC<{
                 setVideoMuted(false);
                 broadcastVideoState(true);
             } catch {
-                alert(t("call_cam_error", "Unable to access camera."));
+                setCallToast(t("call_cam_error", "Unable to access camera."));
             }
         } else {
             const tracks = localStreamRef.current?.getVideoTracks() ?? [];
@@ -1168,12 +1170,17 @@ export const Calling: React.FC<{
 
     async function toggleScreen() {
         if (!isActualHost && !canShareScreen) {
-            alert(t("call_screen_share_not_allowed", "Ask the meeting host to grant you screen share permission."));
+            setCallToast(t("call_screen_share_not_allowed", "Ask the meeting host to grant you screen share permission."));
             return;
         }
 
         if (isScreenSharingRef.current) {
             stopScreenShare(true);
+            return;
+        }
+
+        if (typeof navigator.mediaDevices?.getDisplayMedia !== "function") {
+            setCallToast(t("call_screen_share_unsupported", "Screen sharing is not supported on this mobile browser."));
             return;
         }
 
@@ -1392,7 +1399,8 @@ export const Calling: React.FC<{
         const remotePresenter = remoteParticipants.find((p) => p.isScreenSharing);
         const hasActiveScreenShare = isScreenSharing || Boolean(remotePresenter);
         const isVideoSession = callType === "video" && !videoMuted;
-        const showScreenShareButton = isActualHost || canShareScreen;
+        const hasScreenSharePermission = isActualHost || canShareScreen;
+        const showScreenShareButton = callType === "video" || hasScreenSharePermission;
 
         let gridTemplate = "1fr";
         if (totalRemotes === 1) {
@@ -1678,7 +1686,7 @@ export const Calling: React.FC<{
                             </Stack>
                         )}
 
-                        <Stack direction="row" spacing={{ xs: 2, sm: 3 }} sx={{ justifyContent: "center", alignItems: "center" }}>
+                        <Stack direction="row" spacing={{ xs: 1.2, sm: 2.8 }} sx={{ justifyContent: "center", alignItems: "center" }}>
                             <ControlBtn
                                 active={audioMuted}
                                 label={audioMuted ? t("call_unmute_short", "Unmute") : t("call_mute_short", "Mute")}
@@ -1718,6 +1726,7 @@ export const Calling: React.FC<{
                                 <ControlBtn
                                     active={isScreenSharing}
                                     activeColor="info.main"
+                                    dimmed={!hasScreenSharePermission}
                                     label={
                                         isScreenSharing
                                             ? t("call_stop_share", "Stop Share")
@@ -1733,15 +1742,15 @@ export const Calling: React.FC<{
                                 <IconButton
                                     onClick={handleHangUpButtonClick}
                                     sx={{
-                                        width: 58,
-                                        height: 58,
+                                        width: { xs: 50, sm: 58 },
+                                        height: { xs: 50, sm: 58 },
                                         bgcolor: "#f44336",
                                         color: "white",
                                         boxShadow: "0 4px 14px rgba(244, 67, 54, 0.5)",
                                         "&:hover": { bgcolor: "#c62828" },
                                     }}
                                 >
-                                    <CallEndIcon sx={{ fontSize: 28 }} />
+                                    <CallEndIcon sx={{ fontSize: { xs: 24, sm: 28 } }} />
                                 </IconButton>
                                 <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)", fontSize: "0.65rem", fontWeight: 700 }}>
                                     {isActualHost ? t("call_end_meeting", "End / Leave") : t("call_leave_meeting", "Leave")}
@@ -1750,6 +1759,16 @@ export const Calling: React.FC<{
                         </Stack>
                     </Stack>
                 </Box>
+
+                {/* Non-blocking Call Toast */}
+                <Snackbar
+                    open={Boolean(callToast)}
+                    autoHideDuration={3500}
+                    onClose={() => setCallToast(null)}
+                    message={callToast}
+                    anchorOrigin={{ vertical: "top", horizontal: "center" }}
+                    sx={{ zIndex: 10005 }}
+                />
 
                 {/* Host Exit Confirmation Dialog: End for Everyone vs Leave Only */}
                 <Dialog
@@ -2331,14 +2350,32 @@ export const Calling: React.FC<{
 const ControlBtn: React.FC<{
     active: boolean;
     activeColor?: string;
+    dimmed?: boolean;
     label: string;
     onClick: () => void;
     children: React.ReactNode;
-}> = ({ active, activeColor = "error.main", label, onClick, children }) => (
+}> = ({ active, activeColor = "error.main", dimmed = false, label, onClick, children }) => (
     <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5 }}>
-        <IconButton onClick={onClick} sx={{ width: 54, height: 54, bgcolor: active ? activeColor : "rgba(255,255,255,0.15)", backdropFilter: "blur(8px)", color: "white", "&:hover": { bgcolor: active ? activeColor : "rgba(255,255,255,0.28)", transform: "scale(1.06)" }, transition: "all 0.18s ease" }}>
+        <IconButton
+            onClick={onClick}
+            sx={{
+                width: { xs: 46, sm: 54 },
+                height: { xs: 46, sm: 54 },
+                bgcolor: active ? activeColor : "rgba(255,255,255,0.15)",
+                backdropFilter: "blur(8px)",
+                color: "white",
+                opacity: dimmed ? 0.48 : 1,
+                "&:hover": {
+                    bgcolor: active ? activeColor : "rgba(255,255,255,0.28)",
+                    transform: dimmed ? "none" : "scale(1.06)",
+                },
+                transition: "all 0.18s ease",
+            }}
+        >
             {children}
         </IconButton>
-        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)", fontSize: "0.65rem", fontWeight: 600 }}>{label}</Typography>
+        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)", fontSize: "0.65rem", fontWeight: 600 }}>
+            {label}
+        </Typography>
     </Box>
 );
