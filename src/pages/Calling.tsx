@@ -70,6 +70,7 @@ interface RemoteParticipant {
     audioMuted: boolean;
     videoEnabled: boolean;
     isScreenSharing?: boolean;
+    isHost?: boolean;
 }
 
 interface FloatingEmoji {
@@ -126,6 +127,7 @@ const ParticipantVideoTile: React.FC<{
     isLocal?: boolean;
     hasHandRaised?: boolean;
     isScreenShare?: boolean;
+    isHostBadge?: boolean;
     callType?: "video" | "audio";
 }> = ({
     peerName,
@@ -136,6 +138,7 @@ const ParticipantVideoTile: React.FC<{
     isLocal = false,
     hasHandRaised = false,
     isScreenShare = false,
+    isHostBadge = false,
     callType = "video",
 }) => {
         const { t } = useTranslation();
@@ -283,6 +286,13 @@ const ParticipantVideoTile: React.FC<{
                     <Typography sx={{ color: "white", fontWeight: 800, fontSize: "0.78rem" }}>
                         {peerName} {isLocal ? `(${t("call_you_label", "You")})` : ""}
                     </Typography>
+                    {isHostBadge && (
+                        <Chip
+                            label={t("call_host_badge", "Host")}
+                            size="small"
+                            sx={{ height: 16, fontSize: "0.58rem", fontWeight: 900, bgcolor: "#F2A900", color: "#002F6C" }}
+                        />
+                    )}
                     <Chip
                         label={peerRole}
                         size="small"
@@ -336,6 +346,13 @@ export const Calling: React.FC<{
     const [videoMuted, setVideoMuted] = useState(initialCallType === "audio");
     const [isScreenSharing, setIsScreenSharing] = useState(false);
 
+    // True Call Host & Host-Granted Screen Share Permission States
+    const [roomHostId, setRoomHostId] = useState<string | null>(null);
+    const [isActualHost, setIsActualHost] = useState<boolean>(initialIsInitiator);
+    const [canShareScreen, setCanShareScreen] = useState<boolean>(initialIsInitiator);
+    const [screenShareAllowedIds, setScreenShareAllowedIds] = useState<string[]>([]);
+    const [hostExitDialogOpen, setHostExitDialogOpen] = useState(false);
+
     // Lobby dialogs: 1-on-1 & Selected Group Call
     const [membersOpen, setMembersOpen] = useState(false);
     const [groupPickerOpen, setGroupPickerOpen] = useState(false);
@@ -370,6 +387,7 @@ export const Calling: React.FC<{
     const cameraStreamRef = useRef<MediaStream | null>(null);
     const localStreamRef = useRef<MediaStream | null>(null);
     const screenStreamRef = useRef<MediaStream | null>(null);
+    const isScreenSharingRef = useRef<boolean>(false);
 
     const peerConnectionsRef = useRef<{ [peerId: string]: RTCPeerConnection }>({});
     const iceCandidateBuffersRef = useRef<{ [peerId: string]: RTCIceCandidateInit[] }>({});
@@ -378,9 +396,15 @@ export const Calling: React.FC<{
     const hasConnectedAnyPeerRef = useRef<boolean>(false);
     const onBackRef = useRef(onBack);
 
+    const myUserIdLower = String(user?.user_id || "").toLowerCase();
+
     useEffect(() => {
         onBackRef.current = onBack;
     }, [onBack]);
+
+    useEffect(() => {
+        isScreenSharingRef.current = isScreenSharing;
+    }, [isScreenSharing]);
 
     useEffect(() => {
         let timer: any = null;
@@ -397,7 +421,7 @@ export const Calling: React.FC<{
         };
     }, [view]);
 
-    // Pro-level Caller-Side Ringing Chime controller
+    // Caller-Side Ringing Chime controller
     useEffect(() => {
         if (view === "call" && isCallerWaiting && remoteParticipants.length === 0) {
             void startOutgoingRingback();
@@ -463,10 +487,41 @@ export const Calling: React.FC<{
         }
     }, [lastEvent, fetchActiveCallStatus]);
 
+    const stopScreenShare = useCallback((notifyServer = true) => {
+        if (screenStreamRef.current) {
+            screenStreamRef.current.getTracks().forEach((tr) => tr.stop());
+            screenStreamRef.current = null;
+        }
+        isScreenSharingRef.current = false;
+        setIsScreenSharing(false);
+
+        const camTrack = cameraStreamRef.current?.getVideoTracks().find((tr) => tr.readyState === "live");
+        const audioTracks = localStreamRef.current?.getAudioTracks() || [];
+
+        if (camTrack) {
+            Object.values(peerConnectionsRef.current).forEach((pc) => {
+                const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+                if (sender) sender.replaceTrack(camTrack).catch(() => { });
+            });
+            setLocalStream(new MediaStream([camTrack, ...audioTracks]));
+        } else {
+            Object.values(peerConnectionsRef.current).forEach((pc) => {
+                const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+                if (sender) sender.replaceTrack(null).catch(() => { });
+            });
+            setLocalStream(audioTracks.length > 0 ? new MediaStream([...audioTracks]) : null);
+        }
+
+        if (notifyServer && wsRef.current?.readyState === WebSocket.OPEN) {
+            wsRef.current.send(JSON.stringify({ type: "screen-share-stopped", sender_id: user?.user_id }));
+        }
+    }, [user?.user_id]);
+
     const cleanUpAllConnections = useCallback(() => {
         stopRingtone();
         stopOutgoingRingback();
         setIsCallerWaiting(false);
+        setHostExitDialogOpen(false);
         hasConnectedAnyPeerRef.current = false;
 
         if (screenStreamRef.current) {
@@ -484,7 +539,13 @@ export const Calling: React.FC<{
             localStreamRef.current = null;
         }
         setLocalStream(null);
+        isScreenSharingRef.current = false;
         setIsScreenSharing(false);
+        setCanShareScreen(false);
+        setScreenShareAllowedIds([]);
+        setRoomHostId(null);
+        setIsActualHost(false);
+        setRaisedHands({});
 
         Object.values(peerConnectionsRef.current).forEach((pc) => {
             try { pc.close(); } catch { }
@@ -509,10 +570,10 @@ export const Calling: React.FC<{
         };
     }, [cleanUpAllConnections]);
 
-    const handleExplicitHangUp = (terminateMeetingForClub = false) => {
+    const handleExplicitHangUp = (terminateMeetingForAll = false) => {
         const activeRoom = currentRoomIdRef.current;
 
-        if (terminateMeetingForClub && activeRoom) {
+        if (terminateMeetingForAll && activeRoom && isActualHost) {
             if (wsRef.current?.readyState === WebSocket.OPEN) {
                 try {
                     wsRef.current.send(JSON.stringify({ type: "host-end-meeting" }));
@@ -525,6 +586,14 @@ export const Calling: React.FC<{
         setView("lobby");
         fetchActiveCallStatus();
         onBackRef.current();
+    };
+
+    const handleHangUpButtonClick = () => {
+        if (isActualHost) {
+            setHostExitDialogOpen(true);
+        } else {
+            handleExplicitHangUp(false);
+        }
     };
 
     useEffect(() => {
@@ -550,7 +619,8 @@ export const Calling: React.FC<{
         targetPeerId: string,
         targetPeerName: string,
         targetPeerRole: string,
-        isInitiator: boolean
+        isInitiator: boolean,
+        targetIsHost = false
     ): RTCPeerConnection => {
         if (peerConnectionsRef.current[targetPeerId]) {
             return peerConnectionsRef.current[targetPeerId];
@@ -572,7 +642,11 @@ export const Calling: React.FC<{
             setRemoteParticipants((prev) => {
                 const existing = prev.find((p) => p.peerId.toLowerCase() === targetPeerId.toLowerCase());
                 if (existing) {
-                    return prev.map((p) => (p.peerId.toLowerCase() === targetPeerId.toLowerCase() ? { ...p, stream: remoteStream } : p));
+                    return prev.map((p) =>
+                        p.peerId.toLowerCase() === targetPeerId.toLowerCase()
+                            ? { ...p, stream: remoteStream, isHost: targetIsHost || p.isHost }
+                            : p
+                    );
                 }
                 return [
                     ...prev,
@@ -584,6 +658,7 @@ export const Calling: React.FC<{
                         audioMuted: false,
                         videoEnabled: callType === "video",
                         isScreenSharing: false,
+                        isHost: targetIsHost,
                     },
                 ];
             });
@@ -640,6 +715,8 @@ export const Calling: React.FC<{
         setStatusText(t("call_accessing_devices", "Accessing audio & devices…"));
         setRemoteParticipants([]);
         setIsCallerWaiting(isInitiator);
+        setIsActualHost(isInitiator);
+        setCanShareScreen(isInitiator);
 
         let stream: MediaStream;
         const wantVideo = !isAudio;
@@ -699,12 +776,47 @@ export const Calling: React.FC<{
             if (type === "room-info") {
                 const incomingType = (String(msg.call_type || "video").toLowerCase()) as "video" | "audio";
                 setCallType(incomingType);
+                if (msg.host_id) {
+                    setRoomHostId(String(msg.host_id).toLowerCase());
+                }
+                const serverIsHost = Boolean(msg.is_host);
+                setIsActualHost(serverIsHost);
+                setCanShareScreen(serverIsHost || Boolean(msg.can_share_screen));
+                if (Array.isArray(msg.screen_share_allowed_ids)) {
+                    setScreenShareAllowedIds(
+                        msg.screen_share_allowed_ids.map((id) => String(id).toLowerCase())
+                    );
+                }
                 if (incomingType === "audio") {
                     setVideoMuted(true);
                     localStreamRef.current?.getVideoTracks().forEach((tr) => {
                         tr.enabled = false;
                         tr.stop();
                     });
+                }
+                return;
+            }
+
+            if (type === "screen-share-permission") {
+                const targetId = String(msg.target_peer_id || "").toLowerCase();
+                const allowed = Boolean(msg.allowed);
+
+                if (Array.isArray(msg.screen_share_allowed_ids)) {
+                    setScreenShareAllowedIds(
+                        msg.screen_share_allowed_ids.map((id) => String(id).toLowerCase())
+                    );
+                }
+
+                if (targetId === myUserIdLower) {
+                    setCanShareScreen(allowed);
+                    if (allowed) {
+                        alert(t("call_screen_share_granted", "The host has granted you permission to share your screen."));
+                    } else {
+                        if (isScreenSharingRef.current) {
+                            stopScreenShare(false);
+                        }
+                        alert(t("call_screen_share_revoked", "The host has revoked your screen share permission."));
+                    }
                 }
                 return;
             }
@@ -776,16 +888,27 @@ export const Calling: React.FC<{
                 return;
             }
 
+            if (type === "existing-peer") {
+                const pId = msg.peer_id as string;
+                const pIsHost = Boolean(msg.is_host);
+                setRemoteParticipants((prev) =>
+                    prev.map((p) =>
+                        p.peerId.toLowerCase() === pId.toLowerCase() ? { ...p, isHost: pIsHost } : p
+                    )
+                );
+                return;
+            }
+
             if (type === "peer-joined") {
                 const pId = msg.peer_id as string;
                 const pName = (msg.peer_name as string) || "Member";
                 const pRole = (msg.peer_role as string) || "MEMBER";
+                const pIsHost = Boolean(msg.is_host);
 
-                getOrCreatePeerConnection(pId, pName, pRole, true);
+                getOrCreatePeerConnection(pId, pName, pRole, true, pIsHost);
             } else if (type === "offer") {
                 const targetId = String(msg.target_peer_id || "").toLowerCase();
-                const myId = String(user?.user_id || "").toLowerCase();
-                if (targetId && targetId !== myId) return;
+                if (targetId && targetId !== myUserIdLower) return;
 
                 const senderId = msg.sender_id as string;
                 const senderName = (msg.sender_name as string) || "Member";
@@ -815,8 +938,7 @@ export const Calling: React.FC<{
                 }
             } else if (type === "answer") {
                 const targetId = String(msg.target_peer_id || "").toLowerCase();
-                const myId = String(user?.user_id || "").toLowerCase();
-                if (targetId && targetId !== myId) return;
+                if (targetId && targetId !== myUserIdLower) return;
 
                 const senderId = msg.sender_id as string;
                 const pc = peerConnectionsRef.current[senderId];
@@ -831,8 +953,7 @@ export const Calling: React.FC<{
                 }
             } else if (type === "candidate" && msg.candidate) {
                 const targetId = String(msg.target_peer_id || "").toLowerCase();
-                const myId = String(user?.user_id || "").toLowerCase();
-                if (targetId && targetId !== myId) return;
+                if (targetId && targetId !== myUserIdLower) return;
 
                 const senderId = msg.sender_id as string;
                 const cand = msg.candidate as RTCIceCandidateInit;
@@ -874,20 +995,43 @@ export const Calling: React.FC<{
                 alert(t("call_host_kicked_you", "You have been removed from the meeting by the President / Host."));
                 handleExplicitHangUp(false);
             } else if (type === "peer-left" || type === "hangup") {
-                const pId = msg.peer_id as string;
+                const pId = String(msg.peer_id || "");
+                const pIdLower = pId.toLowerCase();
                 if (peerConnectionsRef.current[pId]) {
                     try { peerConnectionsRef.current[pId].close(); } catch { }
                     delete peerConnectionsRef.current[pId];
                 }
+                Object.keys(peerConnectionsRef.current).forEach((k) => {
+                    if (k.toLowerCase() === pIdLower) {
+                        try { peerConnectionsRef.current[k].close(); } catch { }
+                        delete peerConnectionsRef.current[k];
+                    }
+                });
                 delete iceCandidateBuffersRef.current[pId];
 
-                setRemoteParticipants((prev) => prev.filter((p) => p.peerId !== pId));
+                setRemoteParticipants((prev) => prev.filter((p) => p.peerId.toLowerCase() !== pIdLower));
+                setRaisedHands((prev) => {
+                    const next = { ...prev };
+                    Object.keys(next).forEach((k) => {
+                        if (k.toLowerCase() === pIdLower) delete next[k];
+                    });
+                    return next;
+                });
             }
         };
     }
 
     function broadcastMuteState(isMuted: boolean) {
         if (wsRef.current?.readyState === WebSocket.OPEN) {
+            wsRef.current.send(
+                JSON.stringify({
+                    type: "peer-media-state",
+                    peer_id: user?.user_id,
+                    audio_muted: isMuted,
+                    video_enabled: !videoMuted && callType === "video",
+                    is_screen_sharing: isScreenSharingRef.current,
+                })
+            );
             wsRef.current.send(
                 JSON.stringify({
                     type: "peer-mute-status",
@@ -929,18 +1073,25 @@ export const Calling: React.FC<{
                 cameraStreamRef.current = camStream;
 
                 if (localStreamRef.current) {
+                    localStreamRef.current.getVideoTracks().forEach((old) => {
+                        localStreamRef.current?.removeTrack(old);
+                    });
                     localStreamRef.current.addTrack(newTrack);
-                    setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
+                    if (!isScreenSharingRef.current) {
+                        setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
+                    }
                 }
 
-                Object.values(peerConnectionsRef.current).forEach((pc) => {
-                    const sender = pc.getSenders().find((s) => s.track?.kind === "video");
-                    if (sender) {
-                        sender.replaceTrack(newTrack).catch(() => { });
-                    } else if (localStreamRef.current) {
-                        pc.addTrack(newTrack, localStreamRef.current);
-                    }
-                });
+                if (!isScreenSharingRef.current) {
+                    Object.values(peerConnectionsRef.current).forEach((pc) => {
+                        const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+                        if (sender) {
+                            sender.replaceTrack(newTrack).catch(() => { });
+                        } else if (localStreamRef.current) {
+                            pc.addTrack(newTrack, localStreamRef.current);
+                        }
+                    });
+                }
 
                 setCallType("video");
                 setVideoMuted(false);
@@ -988,70 +1139,70 @@ export const Calling: React.FC<{
     }
 
     function hostMutePeer(targetPeerId: string) {
-        if (wsRef.current?.readyState === WebSocket.OPEN && isOfficer) {
+        if (wsRef.current?.readyState === WebSocket.OPEN && isActualHost) {
             wsRef.current.send(JSON.stringify({ type: "host-mute-peer", target_peer_id: targetPeerId }));
         }
     }
 
     function hostStopPeerVideo(targetPeerId: string) {
-        if (wsRef.current?.readyState === WebSocket.OPEN && isOfficer) {
+        if (wsRef.current?.readyState === WebSocket.OPEN && isActualHost) {
             wsRef.current.send(JSON.stringify({ type: "host-stop-video-peer", target_peer_id: targetPeerId }));
         }
     }
 
     function hostKickPeer(targetPeerId: string) {
-        if (wsRef.current?.readyState === WebSocket.OPEN && isOfficer) {
+        if (wsRef.current?.readyState === WebSocket.OPEN && isActualHost) {
             wsRef.current.send(JSON.stringify({ type: "host-kick-peer", target_peer_id: targetPeerId }));
         }
     }
 
-    async function toggleScreen() {
-        if (isScreenSharing) {
-            if (screenStreamRef.current) {
-                screenStreamRef.current.getTracks().forEach((tr) => tr.stop());
-                screenStreamRef.current = null;
-            }
-            setIsScreenSharing(false);
+    function hostTogglePeerScreenShare(targetPeerId: string, currentlyAllowed: boolean) {
+        if (wsRef.current?.readyState !== WebSocket.OPEN || !isActualHost) return;
+        wsRef.current.send(
+            JSON.stringify({
+                type: currentlyAllowed ? "host-revoke-screen-share" : "host-grant-screen-share",
+                target_peer_id: targetPeerId,
+            })
+        );
+    }
 
-            const camTrack = cameraStreamRef.current?.getVideoTracks().find((tr) => tr.readyState === "live");
-            if (camTrack && localStreamRef.current) {
-                Object.values(peerConnectionsRef.current).forEach((pc) => {
-                    const sender = pc.getSenders().find((s) => s.track?.kind === "video");
-                    if (sender) sender.replaceTrack(camTrack).catch(() => { });
-                });
-                setLocalStream(new MediaStream([camTrack, ...(localStreamRef.current.getAudioTracks())]));
-            }
+    async function toggleScreen() {
+        if (!isActualHost && !canShareScreen) {
+            alert(t("call_screen_share_not_allowed", "Ask the meeting host to grant you screen share permission."));
+            return;
+        }
+
+        if (isScreenSharingRef.current) {
+            stopScreenShare(true);
+            return;
+        }
+
+        try {
+            const scrStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+            const scrTrack = scrStream.getVideoTracks()[0];
+            screenStreamRef.current = scrStream;
+
+            Object.values(peerConnectionsRef.current).forEach((pc) => {
+                const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+                if (sender) {
+                    sender.replaceTrack(scrTrack).catch(() => { });
+                } else if (localStreamRef.current) {
+                    pc.addTrack(scrTrack, localStreamRef.current);
+                }
+            });
+
+            setLocalStream(scrStream);
+            isScreenSharingRef.current = true;
+            setIsScreenSharing(true);
 
             if (wsRef.current?.readyState === WebSocket.OPEN) {
-                wsRef.current.send(JSON.stringify({ type: "screen-share-stopped", sender_id: user?.user_id }));
+                wsRef.current.send(JSON.stringify({ type: "screen-share-started", sender_id: user?.user_id }));
             }
-        } else {
-            try {
-                const scrStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-                const scrTrack = scrStream.getVideoTracks()[0];
-                screenStreamRef.current = scrStream;
 
-                Object.values(peerConnectionsRef.current).forEach((pc) => {
-                    const sender = pc.getSenders().find((s) => s.track?.kind === "video");
-                    if (sender) {
-                        sender.replaceTrack(scrTrack).catch(() => { });
-                    } else if (localStreamRef.current) {
-                        pc.addTrack(scrTrack, localStreamRef.current);
-                    }
-                });
-
-                setLocalStream(scrStream);
-                setIsScreenSharing(true);
-
-                if (wsRef.current?.readyState === WebSocket.OPEN) {
-                    wsRef.current.send(JSON.stringify({ type: "screen-share-started", sender_id: user?.user_id }));
-                }
-
-                scrTrack.onended = () => {
-                    void toggleScreen();
-                };
-            } catch { }
-        }
+            scrTrack.onended = () => {
+                stopScreenShare(true);
+            };
+        } catch { }
     }
 
     async function startGroupConference(type: "video" | "audio") {
@@ -1141,7 +1292,7 @@ export const Calling: React.FC<{
     }
 
     const activeMemberIdsSet = new Set<string>([
-        String(user?.user_id || "").toLowerCase(),
+        myUserIdLower,
         ...remoteParticipants.map((p) => p.peerId.toLowerCase()),
     ]);
     const absentMembersList = members.filter((m) => !activeMemberIdsSet.has(m.id.toLowerCase()));
@@ -1241,6 +1392,7 @@ export const Calling: React.FC<{
         const remotePresenter = remoteParticipants.find((p) => p.isScreenSharing);
         const hasActiveScreenShare = isScreenSharing || Boolean(remotePresenter);
         const isVideoSession = callType === "video" && !videoMuted;
+        const showScreenShareButton = isActualHost || canShareScreen;
 
         let gridTemplate = "1fr";
         if (totalRemotes === 1) {
@@ -1355,6 +1507,7 @@ export const Calling: React.FC<{
                                     isAudioMuted={audioMuted}
                                     isVideoEnabled
                                     isScreenShare
+                                    isHostBadge={isActualHost}
                                     callType="video"
                                 />
                             ) : (
@@ -1366,6 +1519,7 @@ export const Calling: React.FC<{
                                         isAudioMuted={remotePresenter.audioMuted}
                                         isVideoEnabled
                                         isScreenShare
+                                        isHostBadge={Boolean(remotePresenter.isHost || (roomHostId && remotePresenter.peerId.toLowerCase() === roomHostId))}
                                         callType="video"
                                     />
                                 )
@@ -1390,6 +1544,7 @@ export const Calling: React.FC<{
                                     isAudioMuted={audioMuted}
                                     isVideoEnabled={!videoMuted && callType === "video"}
                                     isLocal
+                                    isHostBadge={isActualHost}
                                     callType={callType}
                                 />
                             </Box>
@@ -1404,6 +1559,7 @@ export const Calling: React.FC<{
                                             stream={peer.stream}
                                             isAudioMuted={peer.audioMuted}
                                             isVideoEnabled={peer.videoEnabled}
+                                            isHostBadge={Boolean(peer.isHost || (roomHostId && peer.peerId.toLowerCase() === roomHostId))}
                                             callType={callType}
                                         />
                                     </Box>
@@ -1434,6 +1590,7 @@ export const Calling: React.FC<{
                             isAudioMuted={audioMuted}
                             isVideoEnabled={!videoMuted && callType === "video"}
                             isLocal
+                            isHostBadge={isActualHost}
                             hasHandRaised={isHandRaised}
                             callType={callType}
                         />
@@ -1446,6 +1603,7 @@ export const Calling: React.FC<{
                                 stream={peer.stream}
                                 isAudioMuted={peer.audioMuted}
                                 isVideoEnabled={peer.videoEnabled}
+                                isHostBadge={Boolean(peer.isHost || (roomHostId && peer.peerId.toLowerCase() === roomHostId))}
                                 hasHandRaised={Boolean(raisedHands[peer.peerId])}
                                 callType={callType}
                             />
@@ -1520,7 +1678,7 @@ export const Calling: React.FC<{
                             </Stack>
                         )}
 
-                        <Stack direction="row" spacing={{ xs: 2.5, sm: 3 }} sx={{ justifyContent: "center", alignItems: "center" }}>
+                        <Stack direction="row" spacing={{ xs: 2, sm: 3 }} sx={{ justifyContent: "center", alignItems: "center" }}>
                             <ControlBtn
                                 active={audioMuted}
                                 label={audioMuted ? t("call_unmute_short", "Unmute") : t("call_mute_short", "Mute")}
@@ -1556,7 +1714,7 @@ export const Calling: React.FC<{
                                 </ControlBtn>
                             )}
 
-                            {isVideoSession && isOfficer && (
+                            {showScreenShareButton && (
                                 <ControlBtn
                                     active={isScreenSharing}
                                     activeColor="info.main"
@@ -1573,7 +1731,7 @@ export const Calling: React.FC<{
 
                             <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5 }}>
                                 <IconButton
-                                    onClick={() => handleExplicitHangUp(isOfficer)}
+                                    onClick={handleHangUpButtonClick}
                                     sx={{
                                         width: 58,
                                         height: 58,
@@ -1586,12 +1744,60 @@ export const Calling: React.FC<{
                                     <CallEndIcon sx={{ fontSize: 28 }} />
                                 </IconButton>
                                 <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)", fontSize: "0.65rem", fontWeight: 700 }}>
-                                    {isOfficer ? t("call_end_meeting", "End Meeting") : t("call_leave_meeting", "Leave")}
+                                    {isActualHost ? t("call_end_meeting", "End / Leave") : t("call_leave_meeting", "Leave")}
                                 </Typography>
                             </Box>
                         </Stack>
                     </Stack>
                 </Box>
+
+                {/* Host Exit Confirmation Dialog: End for Everyone vs Leave Only */}
+                <Dialog
+                    open={hostExitDialogOpen}
+                    onClose={() => setHostExitDialogOpen(false)}
+                    maxWidth="xs"
+                    fullWidth
+                    sx={{ zIndex: 10002, "& .MuiDialog-paper": { borderRadius: 3.5, m: 2 } }}
+                >
+                    <DialogTitle sx={{ fontWeight: 900 }}>
+                        {t("call_host_exit_title", "Leave or End Meeting?")}
+                    </DialogTitle>
+                    <DialogContent>
+                        <Typography variant="body2" color="text.secondary">
+                            {t(
+                                "call_host_exit_desc",
+                                "You are the host of this call. You can end the call for everyone or leave temporarily while keeping it open for other participants."
+                            )}
+                        </Typography>
+                    </DialogContent>
+                    <DialogActions sx={{ flexDirection: "column", gap: 1, p: 2 }}>
+                        <Button
+                            fullWidth
+                            variant="contained"
+                            color="error"
+                            onClick={() => handleExplicitHangUp(true)}
+                            sx={{ fontWeight: 900, minHeight: 46, borderRadius: 2.5 }}
+                        >
+                            {t("call_end_for_everyone", "End Meeting for Everyone")}
+                        </Button>
+                        <Button
+                            fullWidth
+                            variant="outlined"
+                            color="primary"
+                            onClick={() => handleExplicitHangUp(false)}
+                            sx={{ fontWeight: 800, minHeight: 46, borderRadius: 2.5 }}
+                        >
+                            {t("call_leave_keep_open", "Leave Meeting (Keep Open)")}
+                        </Button>
+                        <Button
+                            fullWidth
+                            onClick={() => setHostExitDialogOpen(false)}
+                            sx={{ fontWeight: 700 }}
+                        >
+                            {t("cancel_btn", "Cancel")}
+                        </Button>
+                    </DialogActions>
+                </Dialog>
 
                 {/* Participants Drawer */}
                 <Drawer
@@ -1601,7 +1807,7 @@ export const Calling: React.FC<{
                     sx={{
                         zIndex: 10001,
                         "& .MuiDrawer-paper": {
-                            width: { xs: "85vw", sm: 380, md: 440 },
+                            width: { xs: "88vw", sm: 400, md: 450 },
                             maxWidth: 460,
                             p: { xs: 2.2, sm: 3 },
                             bgcolor: "#0d1b2a",
@@ -1625,6 +1831,7 @@ export const Calling: React.FC<{
                         <Divider sx={{ mb: 2, borderColor: "rgba(255,255,255,0.15)" }} />
 
                         <List sx={{ flex: 1, overflowY: "auto", p: 0 }}>
+                            {/* Local Self Card */}
                             <Paper
                                 elevation={2}
                                 sx={{
@@ -1642,9 +1849,18 @@ export const Calling: React.FC<{
                                             {user?.full_name?.charAt(0)}
                                         </Avatar>
                                         <Box sx={{ minWidth: 0 }}>
-                                            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "white" }} noWrap>
-                                                {user?.full_name} ({t("call_you_label", "You")})
-                                            </Typography>
+                                            <Stack direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
+                                                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "white" }} noWrap>
+                                                    {user?.full_name} ({t("call_you_label", "You")})
+                                                </Typography>
+                                                {isActualHost && (
+                                                    <Chip
+                                                        label={t("call_host_badge", "Host")}
+                                                        size="small"
+                                                        sx={{ height: 18, fontSize: "0.62rem", fontWeight: 900, bgcolor: "#F2A900", color: "#002F6C" }}
+                                                    />
+                                                )}
+                                            </Stack>
                                             <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.7)", fontWeight: 700 }}>
                                                 {user?.role}
                                             </Typography>
@@ -1657,106 +1873,135 @@ export const Calling: React.FC<{
                                         ) : (
                                             <Chip icon={<MicIcon sx={{ fontSize: 13, color: "white !important" }} />} label={t("call_mic_on_badge", "Mic On")} size="small" sx={{ bgcolor: "#2e7d32", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
                                         )}
-                                        {videoMuted && (
-                                            <Chip label={t("call_cam_off_short", "Cam Off")} size="small" sx={{ bgcolor: "rgba(255,255,255,0.15)", color: "white", height: 22, fontSize: "0.68rem" }} />
-                                        )}
                                     </Stack>
                                 </Stack>
                             </Paper>
 
-                            {remoteParticipants.map((peer) => (
-                                <Paper
-                                    key={peer.peerId}
-                                    elevation={1}
-                                    sx={{
-                                        p: 1.8,
-                                        mb: 1.8,
-                                        borderRadius: 3.5,
-                                        bgcolor: "rgba(255, 255, 255, 0.04)",
-                                        border: "1px solid rgba(255, 255, 255, 0.12)",
-                                        color: "white",
-                                    }}
-                                >
-                                    <Stack spacing={1.2}>
-                                        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", justifyContent: "space-between" }}>
-                                            <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", minWidth: 0, flex: 1 }}>
-                                                <Avatar sx={{ bgcolor: "#1565C0", color: "white", fontWeight: 800 }}>
-                                                    {peer.peerName.charAt(0)}
-                                                </Avatar>
-                                                <Box sx={{ minWidth: 0, flex: 1 }}>
-                                                    <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "white" }} noWrap>
-                                                        {peer.peerName}
-                                                    </Typography>
-                                                    <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)", fontWeight: 700 }}>
-                                                        {peer.peerRole}
-                                                    </Typography>
-                                                </Box>
+                            {/* Remote Participants */}
+                            {remoteParticipants.map((peer) => {
+                                const peerLower = peer.peerId.toLowerCase();
+                                const peerIsHost = Boolean(peer.isHost || (roomHostId && peerLower === roomHostId));
+                                const peerCanShare = peerIsHost || screenShareAllowedIds.includes(peerLower);
+
+                                return (
+                                    <Paper
+                                        key={peer.peerId}
+                                        elevation={1}
+                                        sx={{
+                                            p: 1.8,
+                                            mb: 1.8,
+                                            borderRadius: 3.5,
+                                            bgcolor: "rgba(255, 255, 255, 0.04)",
+                                            border: "1px solid rgba(255, 255, 255, 0.12)",
+                                            color: "white",
+                                        }}
+                                    >
+                                        <Stack spacing={1.2}>
+                                            <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                                                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", minWidth: 0, flex: 1 }}>
+                                                    <Avatar sx={{ bgcolor: "#1565C0", color: "white", fontWeight: 800 }}>
+                                                        {peer.peerName.charAt(0)}
+                                                    </Avatar>
+                                                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                                                        <Stack direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
+                                                            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "white" }} noWrap>
+                                                                {peer.peerName}
+                                                            </Typography>
+                                                            {peerIsHost && (
+                                                                <Chip
+                                                                    label={t("call_host_badge", "Host")}
+                                                                    size="small"
+                                                                    sx={{ height: 18, fontSize: "0.62rem", fontWeight: 900, bgcolor: "#F2A900", color: "#002F6C" }}
+                                                                />
+                                                            )}
+                                                        </Stack>
+                                                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)", fontWeight: 700 }}>
+                                                            {peer.peerRole}
+                                                        </Typography>
+                                                    </Box>
+                                                </Stack>
+
+                                                <Stack direction="row" spacing={0.6} sx={{ alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                                                    {peerCanShare && !peerIsHost && (
+                                                        <Chip
+                                                            label={t("call_can_share_badge", "Can Share")}
+                                                            size="small"
+                                                            sx={{ bgcolor: "rgba(41, 182, 246, 0.25)", color: "#4FC3F7", height: 22, fontSize: "0.65rem", fontWeight: 800 }}
+                                                        />
+                                                    )}
+                                                    {peer.audioMuted && (
+                                                        <Chip icon={<MicOffIcon sx={{ fontSize: 13, color: "white !important" }} />} label={t("call_muted_badge", "Muted")} size="small" sx={{ bgcolor: "#d32f2f", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
+                                                    )}
+                                                </Stack>
                                             </Stack>
 
-                                            <Stack direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
-                                                {peer.audioMuted && (
-                                                    <Chip icon={<MicOffIcon sx={{ fontSize: 13, color: "white !important" }} />} label={t("call_muted_badge", "Muted")} size="small" sx={{ bgcolor: "#d32f2f", color: "white", height: 22, fontSize: "0.68rem", fontWeight: 800 }} />
-                                                )}
-                                                {!peer.videoEnabled && (
-                                                    <Chip label={t("call_cam_off_short", "Cam Off")} size="small" sx={{ bgcolor: "rgba(255,255,255,0.15)", color: "white", height: 22, fontSize: "0.68rem" }} />
-                                                )}
-                                            </Stack>
-                                        </Stack>
-
-                                        {isOfficer && (
-                                            <Stack direction="row" spacing={1} sx={{ pt: 0.5, borderTop: "1px solid rgba(255,255,255,0.08)", justifyContent: "flex-end" }}>
-                                                <Tooltip title={peer.audioMuted ? t("call_muted_badge", "Muted") : t("call_mute_mic_btn", "Mute Mic")}>
-                                                    <span>
+                                            {/* Host-Only Controls */}
+                                            {isActualHost && !peerIsHost && (
+                                                <Stack direction="row" spacing={0.8} sx={{ pt: 0.8, borderTop: "1px solid rgba(255,255,255,0.08)", justifyContent: "flex-end", flexWrap: "wrap", gap: 0.6 }}>
+                                                    <Tooltip
+                                                        title={
+                                                            peerCanShare
+                                                                ? t("call_revoke_share_btn", "Revoke Share")
+                                                                : t("call_grant_share_btn", "Allow Share")
+                                                        }
+                                                    >
                                                         <Button
                                                             size="small"
-                                                            variant="outlined"
-                                                            color={peer.audioMuted ? "inherit" : "warning"}
-                                                            onClick={() => hostMutePeer(peer.peerId)}
-                                                            disabled={peer.audioMuted}
-                                                            startIcon={peer.audioMuted ? <MicOffIcon /> : <VolumeOffIcon />}
-                                                            sx={{ fontSize: "0.72rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
+                                                            variant={peerCanShare ? "contained" : "outlined"}
+                                                            color="info"
+                                                            onClick={() => hostTogglePeerScreenShare(peer.peerId, peerCanShare)}
+                                                            startIcon={peerCanShare ? <StopScreenShareIcon /> : <PresentToAllIcon />}
+                                                            sx={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
                                                         >
-                                                            {peer.audioMuted ? t("call_muted_badge", "Muted") : t("call_mute_mic_btn", "Mute Mic")}
+                                                            {peerCanShare
+                                                                ? t("call_revoke_share_btn", "Revoke Share")
+                                                                : t("call_grant_share_btn", "Allow Share")}
                                                         </Button>
-                                                    </span>
-                                                </Tooltip>
+                                                    </Tooltip>
 
-                                                <Tooltip title={t("call_stop_cam_btn", "Stop Cam")}>
-                                                    <span>
-                                                        <Button
-                                                            size="small"
-                                                            variant="outlined"
-                                                            color={peer.videoEnabled ? "info" : "inherit"}
-                                                            onClick={() => hostStopPeerVideo(peer.peerId)}
-                                                            disabled={!peer.videoEnabled}
-                                                            startIcon={<VideocamOffIcon />}
-                                                            sx={{ fontSize: "0.72rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
-                                                        >
-                                                            {t("call_stop_cam_btn", "Stop Cam")}
-                                                        </Button>
-                                                    </span>
-                                                </Tooltip>
+                                                    <Button
+                                                        size="small"
+                                                        variant="outlined"
+                                                        color={peer.audioMuted ? "inherit" : "warning"}
+                                                        onClick={() => hostMutePeer(peer.peerId)}
+                                                        disabled={peer.audioMuted}
+                                                        startIcon={peer.audioMuted ? <MicOffIcon /> : <VolumeOffIcon />}
+                                                        sx={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
+                                                    >
+                                                        {peer.audioMuted ? t("call_muted_badge", "Muted") : t("call_mute_mic_btn", "Mute Mic")}
+                                                    </Button>
 
-                                                <Tooltip title={t("call_kick_btn", "Kick")}>
+                                                    <Button
+                                                        size="small"
+                                                        variant="outlined"
+                                                        color={peer.videoEnabled ? "info" : "inherit"}
+                                                        onClick={() => hostStopPeerVideo(peer.peerId)}
+                                                        disabled={!peer.videoEnabled}
+                                                        startIcon={<VideocamOffIcon />}
+                                                        sx={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
+                                                    >
+                                                        {t("call_stop_cam_btn", "Stop Cam")}
+                                                    </Button>
+
                                                     <Button
                                                         size="small"
                                                         variant="contained"
                                                         color="error"
                                                         onClick={() => hostKickPeer(peer.peerId)}
                                                         startIcon={<PersonRemoveIcon />}
-                                                        sx={{ fontSize: "0.72rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
+                                                        sx={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "none", py: 0.3 }}
                                                     >
                                                         {t("call_kick_btn", "Kick")}
                                                     </Button>
-                                                </Tooltip>
-                                            </Stack>
-                                        )}
-                                    </Stack>
-                                </Paper>
-                            ))}
+                                                </Stack>
+                                            )}
+                                        </Stack>
+                                    </Paper>
+                                );
+                            })}
                         </List>
 
-                        {isOfficer && (
+                        {isActualHost && (
                             <>
                                 <Divider sx={{ my: 1.5, borderColor: "rgba(255,255,255,0.15)" }} />
                                 <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.2 }}>
@@ -1774,7 +2019,7 @@ export const Calling: React.FC<{
                                     {absentMembersList.length === 0 ? (
                                         <Box sx={{ p: 2, textAlign: "center", bgcolor: "rgba(46, 125, 50, 0.15)", borderRadius: 2 }}>
                                             <Typography variant="caption" sx={{ color: "#81C784", fontWeight: 800 }}>
-                                                🎉 {t("call_all_joined", "All club members have joined the meeting!")}
+                                                {t("call_all_joined", "All club members have joined the meeting!")}
                                             </Typography>
                                         </Box>
                                     ) : (
@@ -1981,7 +2226,7 @@ export const Calling: React.FC<{
 
             {/* 1-on-1 Direct Call Modal */}
             <Dialog open={membersOpen} onClose={() => setMembersOpen(false)} maxWidth="xs" fullWidth>
-                <DialogTitle sx={{ fontWeight: 800 }}>📞 {t("call_member_modal_title", "Call a Member")}</DialogTitle>
+                <DialogTitle sx={{ fontWeight: 800 }}>{t("call_member_modal_title", "Call a Member")}</DialogTitle>
                 <DialogContent>
                     {members.filter((m) => m.id !== user?.user_id).length === 0 ? (
                         <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
@@ -2028,7 +2273,7 @@ export const Calling: React.FC<{
                 sx={{ "& .MuiDialog-paper": { m: { xs: 1.5, sm: 2 }, borderRadius: 3.5 } }}
             >
                 <DialogTitle sx={{ fontWeight: 800 }}>
-                    👥 {t("call_selected_modal_title", "Call Selected Members")}
+                    {t("call_selected_modal_title", "Call Selected Members")}
                 </DialogTitle>
                 <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
                     <Stack spacing={2} sx={{ mt: 0.5 }}>
