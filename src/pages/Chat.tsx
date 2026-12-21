@@ -1,3 +1,4 @@
+// chatup/frontend/src/pages/Chat.tsx
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
     Avatar,
@@ -46,6 +47,13 @@ import SearchIcon from "@mui/icons-material/Search";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import SentimentSatisfiedAltIcon from "@mui/icons-material/SentimentSatisfiedAlt";
+import DoneIcon from "@mui/icons-material/Done";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
+import AttachFileIcon from "@mui/icons-material/AttachFile";
+import PushPinIcon from "@mui/icons-material/PushPin";
+import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
+import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
+import DownloadIcon from "@mui/icons-material/Download";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
@@ -58,6 +66,9 @@ interface ChatRoom {
     id: string;
     name: string;
     room_type: "GENERAL" | "BOARD" | "DIRECT";
+    other_user_id?: string | null;
+    is_online?: boolean;
+    pinned_count?: number;
     last_message?: string;
     last_message_time?: string;
     unread_count: number;
@@ -77,9 +88,23 @@ interface ChatMessage {
     reactions?: Record<string, string[]>;
     reply_to_id?: string | null;
     reply_snippet?: string | null;
+    attachment_url?: string | null;
+    attachment_name?: string | null;
+    attachment_type?: string | null;
+    attachment_size?: number | null;
+    is_pinned?: boolean;
+    pinned_at?: string | null;
+    pinned_by_id?: string | null;
+    pinned_by_name?: string | null;
     translatedText?: string | null;
     isTranslating?: boolean;
     showTranslated?: boolean;
+}
+
+interface ReadReceiptItem {
+    user_id: string;
+    full_name: string;
+    last_read_at: string;
 }
 
 interface Member {
@@ -87,6 +112,8 @@ interface Member {
     full_name: string;
     role: string;
 }
+
+const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15 MB
 
 const QUICK_EMOJIS = ["👍", "❤️", "👏", "😂", "🎉", "🔥"];
 
@@ -149,6 +176,21 @@ const getSenderColor = (senderKey: string, isDark: boolean): string => {
     return palette[Math.abs(hash) % palette.length];
 };
 
+const formatFileSize = (bytes?: number | null): string => {
+    if (!bytes || bytes <= 0) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const buildPreviewLabel = (msg: { content?: string; attachment_type?: string | null; attachment_name?: string | null; is_deleted?: boolean }): string => {
+    if (msg.is_deleted) return "This message was deleted";
+    if (msg.content && msg.content.trim()) return msg.content;
+    if (msg.attachment_type === "image") return `Photo: ${msg.attachment_name || "image"}`;
+    if (msg.attachment_name) return `File: ${msg.attachment_name}`;
+    return "";
+};
+
 const highlightText = (text: string, query: string): React.ReactNode => {
     const clean = query.trim();
     if (!clean) return text;
@@ -179,7 +221,7 @@ const highlightText = (text: string, query: string): React.ReactNode => {
 export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { t, i18n } = useTranslation();
     const { user } = useAuth();
-    const { refreshUnread } = useRealtime();
+    const { refreshUnread, onlineUserIds } = useRealtime();
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
     const isMobile = useMediaQuery(theme.breakpoints.down("md"));
@@ -195,6 +237,18 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         "TREASURER",
     ].includes(user?.role || "");
 
+    const isBoardRole = [
+        "SUPER_ADMIN",
+        "PRESIDENT",
+        "VICE_PRESIDENT",
+        "SECRETARY",
+        "VICE_SECRETARY",
+        "PLANNER",
+        "VICE_PLANNER",
+        "TREASURER",
+        "VICE_TREASURER",
+    ].includes(user?.role || "");
+
     const isModerator = [
         "SUPER_ADMIN",
         "PRESIDENT",
@@ -204,8 +258,18 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [rooms, setRooms] = useState<ChatRoom[]>([]);
     const [activeRoom, setActiveRoom] = useState<ChatRoom | null>(null);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [readReceipts, setReadReceipts] = useState<ReadReceiptItem[]>([]);
+    const [pinnedMessages, setPinnedMessages] = useState<ChatMessage[]>([]);
     const [messageInput, setMessageInput] = useState("");
     const [replyingToMsg, setReplyingToMsg] = useState<ChatMessage | null>(null);
+
+    // Attachment Upload States
+    const [pendingFile, setPendingFile] = useState<File | null>(null);
+    const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
+    const [uploadingAttachment, setUploadingAttachment] = useState(false);
+
+    // Typing Indicator States: { userId: userName }
+    const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
 
     const [loadingRooms, setLoadingRooms] = useState(true);
     const [loadingMessages, setLoadingMessages] = useState(false);
@@ -219,13 +283,15 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [showInChatSearch, setShowInChatSearch] = useState(false);
     const [inChatSearchQuery, setInChatSearchQuery] = useState("");
 
-    // Message Action Sheet & Emoji Picker states
+    // Dialog / Action states
     const [selectedMsgForAction, setSelectedMsgForAction] = useState<ChatMessage | null>(null);
     const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
     const [editContentInput, setEditContentInput] = useState("");
     const [isSavingEdit, setIsSavingEdit] = useState(false);
     const [emojiAnchorEl, setEmojiAnchorEl] = useState<HTMLElement | null>(null);
     const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+    const [pinnedModalOpen, setPinnedModalOpen] = useState(false);
+    const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     // Smart Scroll states
@@ -233,6 +299,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const [unreadBelowCount, setUnreadBelowCount] = useState(0);
 
     const socketRef = useRef<WebSocket | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesContainerRef = useRef<HTMLDivElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const msgRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -241,9 +308,48 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const prevRoomIdRef = useRef<string | null>(null);
     const prevMessagesLenRef = useRef(0);
     const forceScrollBottomRef = useRef(true);
+    const isTypingSentRef = useRef(false);
+    const typingStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const remoteTypingTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
     const currentUserIdStr = String(user?.user_id || "").toLowerCase();
     const hideOuterHeaderOnMobile = isMobile && showMobileChat;
+    const canPinInActiveRoom = activeRoom?.room_type === "DIRECT" || isBoardRole;
+
+    const clearPendingAttachment = useCallback(() => {
+        if (pendingPreviewUrl) {
+            URL.revokeObjectURL(pendingPreviewUrl);
+        }
+        setPendingFile(null);
+        setPendingPreviewUrl(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
+    }, [pendingPreviewUrl]);
+
+    useEffect(() => {
+        return () => {
+            if (pendingPreviewUrl) {
+                URL.revokeObjectURL(pendingPreviewUrl);
+            }
+        };
+    }, [pendingPreviewUrl]);
+
+    const sendTypingStatus = useCallback((isTyping: boolean) => {
+        const ws = socketRef.current;
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        if (isTypingSentRef.current === isTyping) return;
+        isTypingSentRef.current = isTyping;
+        ws.send(JSON.stringify({ type: "typing", is_typing: isTyping }));
+    }, []);
+
+    const clearTypingState = useCallback(() => {
+        if (typingStopTimerRef.current) {
+            clearTimeout(typingStopTimerRef.current);
+            typingStopTimerRef.current = null;
+        }
+        sendTypingStatus(false);
+    }, [sendTypingStatus]);
 
     const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
         messagesEndRef.current?.scrollIntoView({ behavior });
@@ -301,7 +407,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const fetchRooms = useCallback(async () => {
         try {
             setLoadingRooms(true);
-            const res = await apiClient.get("/chat/rooms");
+            const res = await apiClient.get<ChatRoom[]>("/chat/rooms");
             setRooms(res.data);
             if (res.data.length > 0 && !activeRoom) {
                 setActiveRoom(res.data[0]);
@@ -331,13 +437,20 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             setUnreadBelowCount(0);
             setIsScrolledUp(false);
             isScrolledUpRef.current = false;
+            setTypingUsers({});
         }
 
         const timer = setTimeout(async () => {
             try {
                 setLoadingMessages(true);
-                const res = await apiClient.get(`/chat/rooms/${activeRoom.id}/messages`);
-                setMessages(res.data);
+                const [msgRes, receiptRes, pinRes] = await Promise.all([
+                    apiClient.get<ChatMessage[]>(`/chat/rooms/${activeRoom.id}/messages`),
+                    apiClient.get<ReadReceiptItem[]>(`/chat/rooms/${activeRoom.id}/read-receipts`).catch(() => ({ data: [] })),
+                    apiClient.get<ChatMessage[]>(`/chat/rooms/${activeRoom.id}/pinned`).catch(() => ({ data: [] })),
+                ]);
+                setMessages(msgRes.data);
+                setReadReceipts(receiptRes.data);
+                setPinnedMessages(pinRes.data);
                 void markAsRead(activeRoom.id);
             } catch (err) {
                 console.error(err);
@@ -349,7 +462,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         return () => clearTimeout(timer);
     }, [activeRoom, markAsRead]);
 
-    // WebSocket Connection & Real-time Update Handling
+    // WebSocket Connection & Real-time Events
     useEffect(() => {
         if (!activeRoom) return;
 
@@ -359,6 +472,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         let ws: WebSocket | null = null;
         let pingInterval: ReturnType<typeof setInterval> | null = null;
         let isCancelled = false;
+        const timersRef = remoteTypingTimersRef.current;
 
         const connect = () => {
             if (isCancelled) return;
@@ -378,6 +492,103 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 try {
                     const data = JSON.parse(event.data);
 
+                    if (data.type === "pong") return;
+
+                    if (data.type === "CHAT_TYPING") {
+                        const uid = String(data.user_id || "").toLowerCase();
+                        if (!uid || uid === currentUserIdStr) return;
+
+                        if (timersRef[uid]) {
+                            clearTimeout(timersRef[uid]);
+                            delete timersRef[uid];
+                        }
+
+                        if (data.is_typing) {
+                            setTypingUsers((prev) => ({ ...prev, [uid]: data.user_name || "Member" }));
+                            timersRef[uid] = setTimeout(() => {
+                                setTypingUsers((prev) => {
+                                    const next = { ...prev };
+                                    delete next[uid];
+                                    return next;
+                                });
+                                delete timersRef[uid];
+                            }, 3800);
+                        } else {
+                            setTypingUsers((prev) => {
+                                if (!prev[uid]) return prev;
+                                const next = { ...prev };
+                                delete next[uid];
+                                return next;
+                            });
+                        }
+                        return;
+                    }
+
+                    if (data.type === "CHAT_READ_RECEIPT") {
+                        const readerUid = String(data.user_id || "").toLowerCase();
+                        if (!readerUid) return;
+                        setReadReceipts((prev) => {
+                            const others = prev.filter((r) => String(r.user_id).toLowerCase() !== readerUid);
+                            return [
+                                {
+                                    user_id: data.user_id,
+                                    full_name: data.full_name || "Member",
+                                    last_read_at: data.last_read_at,
+                                },
+                                ...others,
+                            ];
+                        });
+                        return;
+                    }
+
+                    if (data.type === "CHAT_MESSAGE_PINNED") {
+                        const isPinnedNow = Boolean(data.is_pinned);
+                        setMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === data.id
+                                    ? {
+                                        ...m,
+                                        is_pinned: isPinnedNow,
+                                        pinned_at: data.pinned_at || null,
+                                        pinned_by_id: data.pinned_by_id || null,
+                                        pinned_by_name: data.pinned_by_name || null,
+                                    }
+                                    : m
+                            )
+                        );
+                        setPinnedMessages((prev) => {
+                            const without = prev.filter((p) => p.id !== data.id);
+                            if (!isPinnedNow) return without;
+                            return [
+                                {
+                                    id: data.id,
+                                    room_id: data.room_id,
+                                    sender_id: data.sender_id,
+                                    sender_name: data.sender_name,
+                                    sender_role: data.sender_role,
+                                    content: data.content,
+                                    created_at: data.created_at,
+                                    is_edited: data.is_edited || false,
+                                    edited_at: data.edited_at,
+                                    is_deleted: data.is_deleted || false,
+                                    reactions: data.reactions || {},
+                                    reply_to_id: data.reply_to_id || null,
+                                    reply_snippet: data.reply_snippet || null,
+                                    attachment_url: data.attachment_url || null,
+                                    attachment_name: data.attachment_name || null,
+                                    attachment_type: data.attachment_type || null,
+                                    attachment_size: data.attachment_size || null,
+                                    is_pinned: true,
+                                    pinned_at: data.pinned_at || null,
+                                    pinned_by_id: data.pinned_by_id || null,
+                                    pinned_by_name: data.pinned_by_name || null,
+                                },
+                                ...without,
+                            ];
+                        });
+                        return;
+                    }
+
                     if (data.type === "CHAT_MESSAGE_EDITED") {
                         setMessages((prev) =>
                             prev.map((m) =>
@@ -388,6 +599,13 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         is_edited: true,
                                         edited_at: data.edited_at,
                                     }
+                                    : m
+                            )
+                        );
+                        setPinnedMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === data.id
+                                    ? { ...m, content: data.content, is_edited: true, edited_at: data.edited_at }
                                     : m
                             )
                         );
@@ -405,10 +623,19 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         reactions: {},
                                         reply_to_id: null,
                                         reply_snippet: null,
+                                        attachment_url: null,
+                                        attachment_name: null,
+                                        attachment_type: null,
+                                        attachment_size: null,
+                                        is_pinned: false,
+                                        pinned_at: null,
+                                        pinned_by_id: null,
+                                        pinned_by_name: null,
                                     }
                                     : m
                             )
                         );
+                        setPinnedMessages((prev) => prev.filter((p) => p.id !== data.id));
                         return;
                     }
 
@@ -421,14 +648,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         return;
                     }
 
-                    if (data.type === "NEW_CHAT_MESSAGE" || data.content) {
+                    if (data.type === "NEW_CHAT_MESSAGE" || data.content || data.attachment_url) {
                         const incomingMessage: ChatMessage = {
                             id: data.id,
                             room_id: data.room_id,
                             sender_id: data.sender_id,
                             sender_name: data.sender_name,
                             sender_role: data.sender_role,
-                            content: data.content,
+                            content: data.content || "",
                             created_at: data.created_at,
                             is_edited: data.is_edited || false,
                             edited_at: data.edited_at,
@@ -436,6 +663,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             reactions: data.reactions || {},
                             reply_to_id: data.reply_to_id || null,
                             reply_snippet: data.reply_snippet || null,
+                            attachment_url: data.attachment_url || null,
+                            attachment_name: data.attachment_name || null,
+                            attachment_type: data.attachment_type || null,
+                            attachment_size: data.attachment_size || null,
+                            is_pinned: data.is_pinned || false,
+                            pinned_at: data.pinned_at || null,
+                            pinned_by_id: data.pinned_by_id || null,
+                            pinned_by_name: data.pinned_by_name || null,
                         };
 
                         setMessages((prev) => {
@@ -443,25 +678,40 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             return [...prev, incomingMessage];
                         });
 
+                        // Clear typing indicator immediately for the sender
+                        const senderUid = String(incomingMessage.sender_id || "").toLowerCase();
+                        if (senderUid && senderUid !== currentUserIdStr) {
+                            if (timersRef[senderUid]) {
+                                clearTimeout(timersRef[senderUid]);
+                                delete timersRef[senderUid];
+                            }
+                            setTypingUsers((prev) => {
+                                if (!prev[senderUid]) return prev;
+                                const next = { ...prev };
+                                delete next[senderUid];
+                                return next;
+                            });
+                        }
+
                         // Keep room list preview updated instantly
                         setRooms((prev) =>
                             prev.map((r) =>
                                 r.id === incomingMessage.room_id
                                     ? {
                                         ...r,
-                                        last_message: incomingMessage.content,
+                                        last_message: buildPreviewLabel(incomingMessage),
                                         last_message_time: incomingMessage.created_at,
                                     }
                                     : r
                             )
                         );
 
-                        const isSender =
-                            String(incomingMessage.sender_id).toLowerCase() === currentUserIdStr;
-
-                        if (!isSender) {
+                        if (senderUid !== currentUserIdStr) {
                             playNotificationChime();
-                            markAsRead(activeRoom.id);
+                            if (ws && ws.readyState === WebSocket.OPEN) {
+                                ws.send(JSON.stringify({ type: "mark-read" }));
+                            }
+                            void markAsRead(activeRoom.id);
                         }
                         refreshUnread();
                     }
@@ -485,13 +735,76 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         return () => {
             isCancelled = true;
             if (pingInterval) clearInterval(pingInterval);
+            Object.values(timersRef).forEach((timerId) => clearTimeout(timerId));
+            clearTypingState();
             if (ws) ws.close();
         };
-    }, [activeRoom, currentUserIdStr, refreshUnread, markAsRead]);
+    }, [activeRoom, currentUserIdStr, refreshUnread, markAsRead, clearTypingState]);
+
+    const handleComposerChange = (value: string) => {
+        setMessageInput(value);
+        if (value.trim()) {
+            sendTypingStatus(true);
+            if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+            typingStopTimerRef.current = setTimeout(() => {
+                sendTypingStatus(false);
+            }, 2200);
+        } else {
+            clearTypingState();
+        }
+    };
+
+    const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+            alert(t("chat_file_too_large", "File is too large. Maximum size is 15 MB."));
+            e.target.value = "";
+            return;
+        }
+        if (pendingPreviewUrl) {
+            URL.revokeObjectURL(pendingPreviewUrl);
+        }
+        setPendingFile(file);
+        if (file.type.startsWith("image/")) {
+            setPendingPreviewUrl(URL.createObjectURL(file));
+        } else {
+            setPendingPreviewUrl(null);
+        }
+    };
 
     const sendMessage = async () => {
+        if (!activeRoom || uploadingAttachment) return;
         const text = messageInput.trim();
-        if (!text || !activeRoom) return;
+
+        // Attachment upload flow (Cloudinary via backend)
+        if (pendingFile) {
+            const formData = new FormData();
+            formData.append("file", pendingFile);
+            formData.append("content", text);
+            if (replyingToMsg) {
+                formData.append("reply_to_id", replyingToMsg.id);
+            }
+
+            setUploadingAttachment(true);
+            clearTypingState();
+            try {
+                await apiClient.post(`/chat/rooms/${activeRoom.id}/attachments`, formData, {
+                    headers: { "Content-Type": "multipart/form-data" },
+                });
+                setMessageInput("");
+                setReplyingToMsg(null);
+                setEmojiAnchorEl(null);
+                clearPendingAttachment();
+            } catch (err: any) {
+                alert(err.response?.data?.detail || t("chat_upload_failed", "Failed to upload attachment"));
+            } finally {
+                setUploadingAttachment(false);
+            }
+            return;
+        }
+
+        if (!text) return;
 
         const payloadData: { content: string; reply_to_id?: string } = {
             content: text,
@@ -501,6 +814,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         setMessageInput("");
         setReplyingToMsg(null);
         setEmojiAnchorEl(null);
+        clearTypingState();
 
         if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
             socketRef.current.send(JSON.stringify(payloadData));
@@ -534,9 +848,27 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         }
     };
 
+    const handleTogglePin = async (msg: ChatMessage) => {
+        setSelectedMsgForAction(null);
+        const nextPinned = !msg.is_pinned;
+        try {
+            await apiClient.post(`/chat/messages/${msg.id}/pin`, { pinned: nextPinned });
+            setToastMsg(
+                nextPinned
+                    ? t("chat_message_pinned_toast", "Message pinned")
+                    : t("chat_message_unpinned_toast", "Message unpinned")
+            );
+        } catch (err: any) {
+            alert(err.response?.data?.detail || t("chat_pin_failed", "Failed to update pin status"));
+        }
+    };
+
     const handleCopyMessage = async (msg: ChatMessage) => {
         setSelectedMsgForAction(null);
-        const textToCopy = msg.showTranslated && msg.translatedText ? msg.translatedText : msg.content;
+        const textToCopy =
+            msg.showTranslated && msg.translatedText
+                ? msg.translatedText
+                : msg.content || msg.attachment_url || "";
         try {
             await navigator.clipboard.writeText(textToCopy);
             setToastMsg(t("chat_copied_toast", "Message copied"));
@@ -582,6 +914,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     const handleJumpToMessage = (targetId?: string | null) => {
         if (!targetId) return;
+        setPinnedModalOpen(false);
         const targetEl = msgRefs.current[targetId];
         if (targetEl) {
             targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -614,6 +947,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     };
 
     const selectRoom = (room: ChatRoom) => {
+        clearTypingState();
+        clearPendingAttachment();
         setActiveRoom(room);
         setSelectedMsgForAction(null);
         setReplyingToMsg(null);
@@ -627,6 +962,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     };
 
     const handleBackToDashboard = () => {
+        clearTypingState();
         refreshUnread();
         onBack();
     };
@@ -679,6 +1015,29 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
     };
 
+    const isRoomUserOnline = useCallback(
+        (room: ChatRoom | null): boolean => {
+            if (!room || room.room_type !== "DIRECT" || !room.other_user_id) return false;
+            const targetId = String(room.other_user_id).toLowerCase();
+            if (onlineUserIds.length > 0) {
+                return onlineUserIds.includes(targetId);
+            }
+            return Boolean(room.is_online);
+        },
+        [onlineUserIds]
+    );
+
+    const getMessageReaders = useCallback(
+        (msg: ChatMessage): ReadReceiptItem[] => {
+            const msgMs = parseUtcDate(msg.created_at).getTime();
+            return readReceipts.filter((r) => {
+                if (String(r.user_id).toLowerCase() === currentUserIdStr) return false;
+                return parseUtcDate(r.last_read_at).getTime() >= msgMs;
+            });
+        },
+        [readReceipts, currentUserIdStr]
+    );
+
     const filteredRooms = useMemo(() => {
         const q = roomSearchQuery.trim().toLowerCase();
         if (!q) return rooms;
@@ -697,16 +1056,25 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 !m.is_deleted &&
                 (m.content.toLowerCase().includes(q) ||
                     (m.translatedText || "").toLowerCase().includes(q) ||
+                    (m.attachment_name || "").toLowerCase().includes(q) ||
                     m.sender_name.toLowerCase().includes(q))
         );
     }, [messages, inChatSearchQuery]);
 
     const isGroupRoom = activeRoom?.room_type !== "DIRECT";
+    const typingNames = Object.values(typingUsers);
+    const typingLabel =
+        typingNames.length === 1
+            ? `${typingNames[0]} ${t("chat_is_typing", "is typing…")}`
+            : typingNames.length > 1
+                ? `${typingNames.length} ${t("chat_members_typing", "members are typing…")}`
+                : "";
 
-    const renderRoomAvatar = (room: ChatRoom | null, size = 44) => {
+    const renderRoomAvatar = (room: ChatRoom | null, size = 44, showOnlineDot = false) => {
         if (!room) return null;
+        let avatarNode: React.ReactNode;
         if (room.room_type === "GENERAL") {
-            return (
+            avatarNode = (
                 <Avatar
                     sx={{
                         width: size,
@@ -719,9 +1087,8 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     <TagIcon fontSize={size < 40 ? "small" : "medium"} />
                 </Avatar>
             );
-        }
-        if (room.room_type === "BOARD") {
-            return (
+        } else if (room.room_type === "BOARD") {
+            avatarNode = (
                 <Avatar
                     sx={{
                         width: size,
@@ -733,30 +1100,60 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     <LockIcon fontSize={size < 40 ? "small" : "medium"} />
                 </Avatar>
             );
+        } else {
+            avatarNode = (
+                <Avatar
+                    sx={{
+                        width: size,
+                        height: size,
+                        bgcolor: getSenderColor(room.name, isDark),
+                        color: "#FFFFFF",
+                        fontWeight: 900,
+                        fontSize: size < 40 ? "0.82rem" : "0.95rem",
+                    }}
+                >
+                    {getInitials(room.name)}
+                </Avatar>
+            );
         }
-        return (
-            <Avatar
-                sx={{
-                    width: size,
-                    height: size,
-                    bgcolor: getSenderColor(room.name, isDark),
-                    color: "#FFFFFF",
-                    fontWeight: 900,
-                    fontSize: size < 40 ? "0.82rem" : "0.95rem",
-                }}
-            >
-                {getInitials(room.name)}
-            </Avatar>
-        );
+
+        if (showOnlineDot && room.room_type === "DIRECT" && isRoomUserOnline(room)) {
+            return (
+                <Badge
+                    overlap="circular"
+                    anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                    variant="dot"
+                    sx={{
+                        "& .MuiBadge-badge": {
+                            bgcolor: "#10B981",
+                            color: "#10B981",
+                            width: 11,
+                            height: 11,
+                            borderRadius: "50%",
+                            border: "2px solid",
+                            borderColor: "background.paper",
+                        },
+                    }}
+                >
+                    {avatarNode}
+                </Badge>
+            );
+        }
+
+        return avatarNode;
     };
 
     const getRoomSubtitle = (room: ChatRoom | null) => {
         if (!room) return "";
+        if (typingLabel) return typingLabel;
         if (room.room_type === "GENERAL") return t("general_chat_desc");
         if (room.room_type === "BOARD") return t("board_chat_desc");
-        return t("chat_direct_subtitle", "Direct 1-on-1 conversation");
+        return isRoomUserOnline(room)
+            ? t("chat_online_status", "Online")
+            : t("chat_direct_subtitle", "Direct 1-on-1 conversation");
     };
 
+    const latestPinned = pinnedMessages.length > 0 ? pinnedMessages[0] : null;
     const chatWallpaperBg = isDark
         ? "radial-gradient(rgba(242, 169, 0, 0.065) 1px, transparent 1px)"
         : "radial-gradient(rgba(0, 47, 108, 0.06) 1px, transparent 1px)";
@@ -774,7 +1171,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 minHeight: { xs: 0, sm: "auto" },
             }}
         >
-            {/* Outer Header Bar (Hidden inside active mobile conversation; Back button hidden on xs phones) */}
+            {/* Outer Header Bar */}
             {!hideOuterHeaderOnMobile && (
                 <Stack
                     useFlexGap
@@ -855,7 +1252,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             bgcolor: "background.paper",
                         }}
                     >
-                        {/* Room List Header */}
                         <Box
                             sx={{
                                 px: 2,
@@ -895,7 +1291,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 />
                             </Stack>
 
-                            {/* Room Search Pill */}
                             <TextField
                                 fullWidth
                                 size="small"
@@ -972,7 +1367,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                 }}
                                             >
                                                 <Box sx={{ flexShrink: 0 }}>
-                                                    {renderRoomAvatar(room, 46)}
+                                                    {renderRoomAvatar(room, 46, true)}
                                                 </Box>
 
                                                 <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -1077,7 +1472,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             position: "relative",
                         }}
                     >
-                        {/* Click-outside backdrop to dismiss floating bubble action bars */}
                         {selectedMsgForAction && (
                             <Box
                                 onClick={() => setSelectedMsgForAction(null)}
@@ -1090,7 +1484,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             />
                         )}
 
-                        {/* Sleek Messenger Conversation Header */}
+                        {/* Conversation Header */}
                         <Box
                             sx={{
                                 px: { xs: 1, sm: 2 },
@@ -1110,6 +1504,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             {isMobile && (
                                 <IconButton
                                     onClick={() => {
+                                        clearTypingState();
                                         setShowMobileChat(false);
                                         setSelectedMsgForAction(null);
                                         setShowInChatSearch(false);
@@ -1121,7 +1516,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 </IconButton>
                             )}
 
-                            {renderRoomAvatar(activeRoom, 40)}
+                            {renderRoomAvatar(activeRoom, 40, true)}
 
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography
@@ -1136,13 +1531,31 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     noWrap
                                     sx={{
                                         display: "block",
-                                        color: "rgba(255,255,255,0.78)",
+                                        color: typingLabel
+                                            ? "#F2A900"
+                                            : isRoomUserOnline(activeRoom)
+                                                ? "#6EE7B7"
+                                                : "rgba(255,255,255,0.78)",
+                                        fontWeight: typingLabel || isRoomUserOnline(activeRoom) ? 800 : 400,
                                         fontSize: "0.74rem",
                                     }}
                                 >
                                     {getRoomSubtitle(activeRoom)}
                                 </Typography>
                             </Box>
+
+                            {pinnedMessages.length > 0 && (
+                                <Tooltip title={t("chat_pinned_messages_title", "Pinned Messages")}>
+                                    <IconButton
+                                        onClick={() => setPinnedModalOpen(true)}
+                                        sx={{ color: "#F2A900" }}
+                                    >
+                                        <Badge badgeContent={pinnedMessages.length} color="warning">
+                                            <PushPinIcon fontSize="small" />
+                                        </Badge>
+                                    </IconButton>
+                                </Tooltip>
+                            )}
 
                             <Tooltip title={t("chat_search_messages", "Search messages")}>
                                 <IconButton
@@ -1169,6 +1582,57 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 </Tooltip>
                             )}
                         </Box>
+
+                        {/* Sticky Pinned Message Banner */}
+                        {latestPinned && (
+                            <Box
+                                onClick={() => handleJumpToMessage(latestPinned.id)}
+                                sx={{
+                                    px: 2,
+                                    py: 0.85,
+                                    bgcolor: isDark ? "rgba(242, 169, 0, 0.12)" : "#FFFBEB",
+                                    borderBottom: "1px solid",
+                                    borderColor: isDark ? "rgba(242, 169, 0, 0.35)" : "rgba(242, 169, 0, 0.55)",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 1.2,
+                                    cursor: "pointer",
+                                    flexShrink: 0,
+                                    zIndex: 18,
+                                }}
+                            >
+                                <PushPinIcon sx={{ fontSize: 18, color: isDark ? "#F2A900" : "#B45309", flexShrink: 0 }} />
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <Typography
+                                        variant="caption"
+                                        sx={{
+                                            fontWeight: 900,
+                                            color: isDark ? "#F2A900" : "#92400E",
+                                            display: "block",
+                                            lineHeight: 1.1,
+                                        }}
+                                    >
+                                        {t("chat_pinned_banner_label", "Pinned Message")}
+                                        {pinnedMessages.length > 1 ? ` (${pinnedMessages.length})` : ""}
+                                    </Typography>
+                                    <Typography variant="body2" noWrap sx={{ fontSize: "0.84rem", color: "text.primary" }}>
+                                        {buildPreviewLabel(latestPinned)}
+                                    </Typography>
+                                </Box>
+                                {pinnedMessages.length > 1 && (
+                                    <Button
+                                        size="small"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setPinnedModalOpen(true);
+                                        }}
+                                        sx={{ fontWeight: 800, textTransform: "none", flexShrink: 0 }}
+                                    >
+                                        {t("chat_view_all_pinned", "View all")}
+                                    </Button>
+                                )}
+                            </Box>
+                        )}
 
                         {/* Toggleable In-Chat Search Bar */}
                         {showInChatSearch && (
@@ -1202,9 +1666,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                             ),
                                         },
                                     }}
-                                    sx={{
-                                        "& .MuiOutlinedInput-root": { borderRadius: 4 },
-                                    }}
+                                    sx={{ "& .MuiOutlinedInput-root": { borderRadius: 4 } }}
                                 />
                                 {inChatSearchQuery && (
                                     <Chip
@@ -1306,6 +1768,17 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
                                     const textToRender =
                                         msg.showTranslated && msg.translatedText ? msg.translatedText : msg.content;
+                                    const hasTextContent = Boolean(textToRender && textToRender.trim());
+                                    const readers = isMine && !isMsgDeleted ? getMessageReaders(msg) : [];
+                                    const isReadByOther = readers.length > 0;
+                                    const readTooltip = isReadByOther
+                                        ? activeRoom?.room_type === "DIRECT"
+                                            ? t("chat_read_status", "Read")
+                                            : `${t("chat_read_by_label", "Read by")} ${readers
+                                                .slice(0, 4)
+                                                .map((r) => r.full_name)
+                                                .join(", ")}${readers.length > 4 ? ` (+${readers.length - 4})` : ""}`
+                                        : t("chat_sent_status", "Sent");
 
                                     return (
                                         <React.Fragment key={msg.id}>
@@ -1345,7 +1818,6 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                     zIndex: isSelectedForAction ? 40 : 1,
                                                 }}
                                             >
-                                                {/* Group Chat Sender Avatar */}
                                                 {showSenderAvatar && (
                                                     <Box sx={{ width: 28, flexShrink: 0, pt: 0.2 }}>
                                                         {isFirstInGroup && (
@@ -1371,7 +1843,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                         maxWidth: { xs: "84%", sm: "70%", lg: "60%" },
                                                     }}
                                                 >
-                                                    {/* ================= ABOVE BUBBLE: EMOJI REACTIONS BAR ================= */}
+                                                    {/* ABOVE BUBBLE: EMOJI REACTIONS BAR */}
                                                     {isSelectedForAction && !isMsgDeleted && (
                                                         <Paper
                                                             elevation={6}
@@ -1470,7 +1942,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             transition: "all 0.2s ease",
                                                         }}
                                                     >
-                                                        {/* Sender Header (only first bubble in a group) */}
+                                                        {/* Sender Header */}
                                                         {!isMine && isGroupRoom && isFirstInGroup && (
                                                             <Box sx={{ display: "flex", alignItems: "center", gap: 0.7, mb: 0.35, flexWrap: "wrap" }}>
                                                                 <Typography
@@ -1498,8 +1970,25 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             </Box>
                                                         )}
 
-                                                        {/* Clickable Quoted Reply Snippet Preview */}
-                                                        {msg.reply_snippet && (
+                                                        {/* Pinned Indicator Tag */}
+                                                        {msg.is_pinned && !isMsgDeleted && (
+                                                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.4, mb: 0.4 }}>
+                                                                <PushPinIcon sx={{ fontSize: 13, color: isMine ? "#F2A900" : "#B45309" }} />
+                                                                <Typography
+                                                                    variant="caption"
+                                                                    sx={{
+                                                                        fontSize: "0.68rem",
+                                                                        fontWeight: 800,
+                                                                        color: isMine ? "#F2A900" : "#B45309",
+                                                                    }}
+                                                                >
+                                                                    {t("chat_pinned_tag", "Pinned")}
+                                                                </Typography>
+                                                            </Box>
+                                                        )}
+
+                                                        {/* Clickable Quoted Reply Snippet */}
+                                                        {msg.reply_snippet && !isMsgDeleted && (
                                                             <Box
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
@@ -1541,6 +2030,77 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             </Box>
                                                         )}
 
+                                                        {/* Cloudinary Image Attachment */}
+                                                        {!isMsgDeleted && msg.attachment_url && msg.attachment_type === "image" && (
+                                                            <Box
+                                                                component="img"
+                                                                src={msg.attachment_url}
+                                                                alt={msg.attachment_name || "Attachment"}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setLightboxImage({
+                                                                        url: msg.attachment_url || "",
+                                                                        name: msg.attachment_name || "photo",
+                                                                    });
+                                                                }}
+                                                                sx={{
+                                                                    display: "block",
+                                                                    maxWidth: { xs: 230, sm: 290 },
+                                                                    maxHeight: 280,
+                                                                    width: "100%",
+                                                                    objectFit: "cover",
+                                                                    borderRadius: 2,
+                                                                    mb: hasTextContent ? 0.9 : 0.4,
+                                                                    cursor: "zoom-in",
+                                                                    border: "1px solid rgba(0,0,0,0.08)",
+                                                                }}
+                                                            />
+                                                        )}
+
+                                                        {/* Cloudinary Document / File Attachment */}
+                                                        {!isMsgDeleted && msg.attachment_url && msg.attachment_type !== "image" && (
+                                                            <Box
+                                                                component="a"
+                                                                href={msg.attachment_url}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                sx={{
+                                                                    display: "flex",
+                                                                    alignItems: "center",
+                                                                    gap: 1.2,
+                                                                    p: 1.1,
+                                                                    mb: hasTextContent ? 0.9 : 0.4,
+                                                                    borderRadius: 2,
+                                                                    textDecoration: "none",
+                                                                    bgcolor: isMine
+                                                                        ? "rgba(255,255,255,0.14)"
+                                                                        : isDark
+                                                                            ? "rgba(255,255,255,0.07)"
+                                                                            : "rgba(0,47,108,0.06)",
+                                                                    color: isMine ? "#FFFFFF" : "text.primary",
+                                                                    minWidth: 200,
+                                                                }}
+                                                            >
+                                                                {msg.attachment_type === "pdf" ? (
+                                                                    <PictureAsPdfIcon sx={{ fontSize: 32, color: isMine ? "#F2A900" : "#D32F2F" }} />
+                                                                ) : (
+                                                                    <InsertDriveFileIcon sx={{ fontSize: 32, color: isMine ? "#F2A900" : "primary.main" }} />
+                                                                )}
+                                                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                                                    <Typography variant="body2" noWrap sx={{ fontWeight: 800 }}>
+                                                                        {msg.attachment_name || "Attachment"}
+                                                                    </Typography>
+                                                                    {msg.attachment_size ? (
+                                                                        <Typography variant="caption" sx={{ opacity: 0.78 }}>
+                                                                            {formatFileSize(msg.attachment_size)}
+                                                                        </Typography>
+                                                                    ) : null}
+                                                                </Box>
+                                                                <DownloadIcon fontSize="small" sx={{ opacity: 0.85 }} />
+                                                            </Box>
+                                                        )}
+
                                                         {isMsgDeleted ? (
                                                             <Box sx={{ display: "flex", alignItems: "center", gap: 0.7, py: 0.2 }}>
                                                                 <BlockIcon sx={{ fontSize: 16, color: "text.disabled" }} />
@@ -1548,7 +2108,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                     {t("chat_message_deleted", "This message was deleted")}
                                                                 </Typography>
                                                             </Box>
-                                                        ) : (
+                                                        ) : hasTextContent ? (
                                                             <Typography
                                                                 variant="body1"
                                                                 sx={{
@@ -1560,19 +2120,19 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                             >
                                                                 {highlightText(textToRender, inChatSearchQuery)}
                                                             </Typography>
-                                                        )}
+                                                        ) : null}
 
-                                                        {/* Footer Row: Translate Icon (received only) + Edited Badge + Timestamp */}
+                                                        {/* Footer Row: Translate Icon + Edited + Time + Read Receipts ✓/✓✓ */}
                                                         <Box
                                                             sx={{
                                                                 display: "flex",
                                                                 alignItems: "center",
                                                                 justifyContent: "flex-end",
-                                                                gap: 0.7,
+                                                                gap: 0.55,
                                                                 mt: 0.3,
                                                             }}
                                                         >
-                                                            {!isMsgDeleted && !isMine && (
+                                                            {!isMsgDeleted && !isMine && hasTextContent && (
                                                                 <Tooltip
                                                                     title={
                                                                         msg.showTranslated
@@ -1676,10 +2236,22 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                     minute: "2-digit",
                                                                 })}
                                                             </Typography>
+
+                                                            {isMine && !isMsgDeleted && (
+                                                                <Tooltip title={readTooltip}>
+                                                                    <Box sx={{ display: "inline-flex", alignItems: "center" }}>
+                                                                        {isReadByOther ? (
+                                                                            <DoneAllIcon sx={{ fontSize: 15, color: "#38BDF8" }} />
+                                                                        ) : (
+                                                                            <DoneIcon sx={{ fontSize: 14, color: "rgba(255,255,255,0.68)" }} />
+                                                                        )}
+                                                                    </Box>
+                                                                </Tooltip>
+                                                            )}
                                                         </Box>
                                                     </Paper>
 
-                                                    {/* ================= BELOW BUBBLE: REPLY, COPY, EDIT & DELETE ================= */}
+                                                    {/* BELOW BUBBLE: REPLY, COPY, PIN, EDIT & DELETE */}
                                                     {isSelectedForAction && !isMsgDeleted && (
                                                         <Paper
                                                             elevation={6}
@@ -1691,15 +2263,17 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                 zIndex: 50,
                                                                 bgcolor: "background.paper",
                                                                 borderRadius: "16px",
-                                                                px: 0.8,
+                                                                px: 0.7,
                                                                 py: 0.35,
                                                                 display: "flex",
                                                                 alignItems: "center",
-                                                                gap: 0.3,
+                                                                gap: 0.2,
                                                                 border: "1px solid",
                                                                 borderColor: "divider",
                                                                 boxShadow: "0 10px 28px rgba(0,0,0,0.22)",
                                                                 whiteSpace: "nowrap",
+                                                                maxWidth: "92vw",
+                                                                overflowX: "auto",
                                                             }}
                                                         >
                                                             <Button
@@ -1711,7 +2285,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                     setSelectedMsgForAction(null);
                                                                     composerInputRef.current?.focus();
                                                                 }}
-                                                                sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.9 }}
+                                                                sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.8 }}
                                                             >
                                                                 {t("chat_reply_action", "Reply")}
                                                             </Button>
@@ -1723,12 +2297,26 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                     e.stopPropagation();
                                                                     void handleCopyMessage(msg);
                                                                 }}
-                                                                sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.9 }}
+                                                                sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.8 }}
                                                             >
                                                                 {t("chat_copy_action", "Copy")}
                                                             </Button>
 
-                                                            {String(msg.sender_id).toLowerCase() === currentUserIdStr && (
+                                                            {canPinInActiveRoom && (
+                                                                <Button
+                                                                    size="small"
+                                                                    startIcon={<PushPinIcon fontSize="small" />}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        void handleTogglePin(msg);
+                                                                    }}
+                                                                    sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.8 }}
+                                                                >
+                                                                    {msg.is_pinned ? t("chat_unpin_action", "Unpin") : t("chat_pin_action", "Pin")}
+                                                                </Button>
+                                                            )}
+
+                                                            {String(msg.sender_id).toLowerCase() === currentUserIdStr && hasTextContent && (
                                                                 <Button
                                                                     size="small"
                                                                     startIcon={<EditIcon fontSize="small" />}
@@ -1736,7 +2324,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                         e.stopPropagation();
                                                                         handleOpenEditModal();
                                                                     }}
-                                                                    sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.9 }}
+                                                                    sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.8 }}
                                                                 >
                                                                     {t("chat_edit_action", "Edit")}
                                                                 </Button>
@@ -1751,7 +2339,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                                                         e.stopPropagation();
                                                                         handleDeleteMessage();
                                                                     }}
-                                                                    sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.9 }}
+                                                                    sx={{ fontWeight: 800, fontSize: "0.73rem", textTransform: "none", py: 0.25, px: 0.8 }}
                                                                 >
                                                                     {t("chat_delete_action", "Delete")}
                                                                 </Button>
@@ -1805,6 +2393,24 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     );
                                 })
                             )}
+
+                            {/* Live Typing Indicator Pill */}
+                            {typingLabel && (
+                                <Box sx={{ display: "flex", alignItems: "center", mt: 1, pl: isGroupRoom ? 4.5 : 0.5 }}>
+                                    <Chip
+                                        label={typingLabel}
+                                        size="small"
+                                        sx={{
+                                            bgcolor: isDark ? "rgba(242, 169, 0, 0.18)" : "rgba(0, 47, 108, 0.1)",
+                                            color: isDark ? "#F2A900" : "#002F6C",
+                                            fontWeight: 800,
+                                            fontStyle: "italic",
+                                            fontSize: "0.76rem",
+                                        }}
+                                    />
+                                </Box>
+                            )}
+
                             <div ref={messagesEndRef} />
                         </Box>
 
@@ -1814,7 +2420,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 sx={{
                                     position: "absolute",
                                     right: { xs: 14, sm: 22 },
-                                    bottom: replyingToMsg ? 132 : 82,
+                                    bottom: replyingToMsg || pendingFile ? 148 : 82,
                                     zIndex: 22,
                                 }}
                             >
@@ -1831,14 +2437,58 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                             bgcolor: "background.paper",
                                             color: isDark ? "#F2A900" : "#002F6C",
                                             boxShadow: 4,
-                                            "&:hover": {
-                                                bgcolor: isDark ? "#2A3441" : "#F1F5F9",
-                                            },
+                                            "&:hover": { bgcolor: isDark ? "#2A3441" : "#F1F5F9" },
                                         }}
                                     >
                                         <KeyboardArrowDownIcon />
                                     </Fab>
                                 </Badge>
+                            </Box>
+                        )}
+
+                        {/* Pending Attachment Preview Bar */}
+                        {pendingFile && (
+                            <Box
+                                sx={{
+                                    px: 2,
+                                    py: 1,
+                                    bgcolor: isDark ? "#1B2430" : "#F8FAFC",
+                                    borderTop: "1px solid",
+                                    borderColor: "divider",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 1.5,
+                                    flexShrink: 0,
+                                }}
+                            >
+                                {pendingPreviewUrl ? (
+                                    <Box
+                                        component="img"
+                                        src={pendingPreviewUrl}
+                                        alt={pendingFile.name}
+                                        sx={{
+                                            width: 48,
+                                            height: 48,
+                                            borderRadius: 2,
+                                            objectFit: "cover",
+                                            border: "1px solid",
+                                            borderColor: "divider",
+                                        }}
+                                    />
+                                ) : (
+                                    <InsertDriveFileIcon color="primary" sx={{ fontSize: 34 }} />
+                                )}
+                                <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <Typography variant="body2" noWrap sx={{ fontWeight: 800 }}>
+                                        {pendingFile.name}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary">
+                                        {formatFileSize(pendingFile.size)} • {t("chat_ready_to_send", "Add optional caption and press send")}
+                                    </Typography>
+                                </Box>
+                                <IconButton size="small" onClick={clearPendingAttachment} disabled={uploadingAttachment}>
+                                    <CloseIcon fontSize="small" />
+                                </IconButton>
                             </Box>
                         )}
 
@@ -1872,7 +2522,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         {replyingToMsg.sender_name}
                                     </Typography>
                                     <Typography variant="body2" noWrap sx={{ fontSize: "0.84rem", opacity: 0.85 }}>
-                                        {replyingToMsg.content}
+                                        {buildPreviewLabel(replyingToMsg)}
                                     </Typography>
                                 </Box>
                                 <IconButton size="small" onClick={() => setReplyingToMsg(null)}>
@@ -1897,6 +2547,14 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 flexShrink: 0,
                             }}
                         >
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                                style={{ display: "none" }}
+                                onChange={handleFileSelected}
+                            />
+
                             <Paper
                                 elevation={1}
                                 sx={{
@@ -1904,7 +2562,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     display: "flex",
                                     alignItems: "flex-end",
                                     borderRadius: "26px",
-                                    px: 1,
+                                    px: 0.6,
                                     py: 0.3,
                                     bgcolor: "background.paper",
                                     border: "1px solid",
@@ -1918,15 +2576,29 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     <SentimentSatisfiedAltIcon />
                                 </IconButton>
 
+                                <Tooltip title={t("chat_attach_file", "Attach photo or file")}>
+                                    <IconButton
+                                        onClick={() => fileInputRef.current?.click()}
+                                        disabled={uploadingAttachment}
+                                        sx={{ color: pendingFile ? "#F2A900" : "text.secondary", mb: 0.3 }}
+                                    >
+                                        <AttachFileIcon />
+                                    </IconButton>
+                                </Tooltip>
+
                                 <TextField
                                     fullWidth
                                     multiline
                                     maxRows={4}
                                     inputRef={composerInputRef}
                                     variant="standard"
-                                    placeholder={t("type_message_placeholder")}
+                                    placeholder={
+                                        pendingFile
+                                            ? t("chat_caption_placeholder", "Add a caption…")
+                                            : t("type_message_placeholder")
+                                    }
                                     value={messageInput}
-                                    onChange={(e) => setMessageInput(e.target.value)}
+                                    onChange={(e) => handleComposerChange(e.target.value)}
                                     onKeyDown={handleComposerKeyDown}
                                     slotProps={{ input: { disableUnderline: true } }}
                                     sx={{
@@ -1942,7 +2614,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
                             <IconButton
                                 type="submit"
-                                disabled={!messageInput.trim()}
+                                disabled={uploadingAttachment || (!messageInput.trim() && !pendingFile)}
                                 sx={{
                                     width: 48,
                                     height: 48,
@@ -1951,16 +2623,18 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     bgcolor: isDark ? "#F2A900" : "#002F6C",
                                     color: isDark ? "#002F6C" : "#FFFFFF",
                                     boxShadow: "0 4px 12px rgba(0,47,108,0.28)",
-                                    "&:hover": {
-                                        bgcolor: isDark ? "#D99800" : "#001f4d",
-                                    },
+                                    "&:hover": { bgcolor: isDark ? "#D99800" : "#001f4d" },
                                     "&.Mui-disabled": {
                                         bgcolor: "action.disabledBackground",
                                         color: "action.disabled",
                                     },
                                 }}
                             >
-                                <SendIcon fontSize="small" />
+                                {uploadingAttachment ? (
+                                    <CircularProgress size={22} color="inherit" />
+                                ) : (
+                                    <SendIcon fontSize="small" />
+                                )}
                             </IconButton>
                         </Box>
 
@@ -1987,7 +2661,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                         key={emoji}
                                         size="small"
                                         onClick={() => {
-                                            setMessageInput((prev) => `${prev}${emoji}`);
+                                            handleComposerChange(`${messageInput}${emoji}`);
                                             composerInputRef.current?.focus();
                                         }}
                                         sx={{ fontSize: "1.35rem", borderRadius: 2 }}
@@ -2000,6 +2674,109 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     </Box>
                 )}
             </Paper>
+
+            {/* Modal: Pinned Messages List */}
+            <Dialog
+                open={pinnedModalOpen}
+                onClose={() => setPinnedModalOpen(false)}
+                maxWidth="sm"
+                fullWidth
+                sx={{ "& .MuiDialog-paper": { m: 2, borderRadius: 3 } }}
+            >
+                <DialogTitle sx={{ fontWeight: 900, display: "flex", alignItems: "center", gap: 1 }}>
+                    <PushPinIcon sx={{ color: "#F2A900" }} />
+                    {t("chat_pinned_messages_title", "Pinned Messages")} ({pinnedMessages.length})
+                </DialogTitle>
+                <DialogContent dividers>
+                    {pinnedMessages.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", py: 3 }}>
+                            {t("chat_no_pinned_messages", "No pinned messages in this chat.")}
+                        </Typography>
+                    ) : (
+                        <Stack spacing={1.5}>
+                            {pinnedMessages.map((pm) => (
+                                <Paper
+                                    key={pm.id}
+                                    variant="outlined"
+                                    sx={{ p: 1.5, borderRadius: 2.5, borderLeft: "4px solid #F2A900" }}
+                                >
+                                    <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "flex-start", gap: 1 }}>
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Typography variant="caption" sx={{ fontWeight: 900, color: "primary.main" }}>
+                                                {pm.sender_name}
+                                            </Typography>
+                                            <Typography variant="body2" sx={{ mt: 0.3, wordBreak: "break-word" }}>
+                                                {buildPreviewLabel(pm)}
+                                            </Typography>
+                                            {pm.pinned_by_name && (
+                                                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+                                                    {t("chat_pinned_by_label", "Pinned by")} {pm.pinned_by_name}
+                                                </Typography>
+                                            )}
+                                        </Box>
+                                        <Stack direction="row" spacing={0.5}>
+                                            <Button size="small" onClick={() => handleJumpToMessage(pm.id)} sx={{ fontWeight: 800, textTransform: "none" }}>
+                                                {t("chat_jump_btn", "View")}
+                                            </Button>
+                                            {canPinInActiveRoom && (
+                                                <Button size="small" color="warning" onClick={() => void handleTogglePin(pm)} sx={{ fontWeight: 800, textTransform: "none" }}>
+                                                    {t("chat_unpin_action", "Unpin")}
+                                                </Button>
+                                            )}
+                                        </Stack>
+                                    </Stack>
+                                </Paper>
+                            ))}
+                        </Stack>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ p: 2 }}>
+                    <Button onClick={() => setPinnedModalOpen(false)} variant="contained" sx={{ fontWeight: 800 }}>
+                        {t("close_btn", "Close")}
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Modal: Image Lightbox Preview */}
+            <Dialog
+                open={Boolean(lightboxImage)}
+                onClose={() => setLightboxImage(null)}
+                maxWidth="md"
+                fullWidth
+                sx={{ "& .MuiDialog-paper": { bgcolor: "#0B1120", color: "#FFFFFF", borderRadius: 3, m: 1.5 } }}
+            >
+                <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", py: 1.2 }}>
+                    <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800 }}>
+                        {lightboxImage?.name}
+                    </Typography>
+                    <Stack direction="row" spacing={0.5}>
+                        {lightboxImage && (
+                            <IconButton
+                                component="a"
+                                href={lightboxImage.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                sx={{ color: "#F2A900" }}
+                            >
+                                <DownloadIcon />
+                            </IconButton>
+                        )}
+                        <IconButton onClick={() => setLightboxImage(null)} sx={{ color: "#FFFFFF" }}>
+                            <CloseIcon />
+                        </IconButton>
+                    </Stack>
+                </DialogTitle>
+                <DialogContent sx={{ display: "flex", justifyContent: "center", alignItems: "center", p: 1.5 }}>
+                    {lightboxImage && (
+                        <Box
+                            component="img"
+                            src={lightboxImage.url}
+                            alt={lightboxImage.name}
+                            sx={{ maxWidth: "100%", maxHeight: "75vh", objectFit: "contain", borderRadius: 2 }}
+                        />
+                    )}
+                </DialogContent>
+            </Dialog>
 
             {/* Modal: Edit Message */}
             <Dialog
@@ -2042,26 +2819,45 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 <DialogTitle sx={{ fontWeight: 800 }}>👥 {t("start_chat_with")}</DialogTitle>
                 <DialogContent sx={{ p: 1 }}>
                     <List>
-                        {members.map((member) => (
-                            <ListItemButton
-                                key={member.id}
-                                onClick={() => handleStartDirectChat(member.id)}
-                                sx={{ borderRadius: 2, mb: 0.5 }}
-                            >
-                                <ListItemIcon>
-                                    <PersonIcon color="primary" />
-                                </ListItemIcon>
-                                <ListItemText
-                                    primary={<Typography sx={{ fontWeight: 700 }}>{member.full_name}</Typography>}
-                                    secondary={member.role}
-                                />
-                            </ListItemButton>
-                        ))}
+                        {members.map((member) => {
+                            const isOnline = onlineUserIds.includes(String(member.id).toLowerCase());
+                            return (
+                                <ListItemButton
+                                    key={member.id}
+                                    onClick={() => handleStartDirectChat(member.id)}
+                                    sx={{ borderRadius: 2, mb: 0.5 }}
+                                >
+                                    <ListItemIcon>
+                                        <Badge
+                                            overlap="circular"
+                                            variant="dot"
+                                            invisible={!isOnline}
+                                            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                                            sx={{
+                                                "& .MuiBadge-badge": {
+                                                    bgcolor: "#10B981",
+                                                    width: 10,
+                                                    height: 10,
+                                                    borderRadius: "50%",
+                                                    border: "2px solid white",
+                                                },
+                                            }}
+                                        >
+                                            <PersonIcon color="primary" />
+                                        </Badge>
+                                    </ListItemIcon>
+                                    <ListItemText
+                                        primary={<Typography sx={{ fontWeight: 700 }}>{member.full_name}</Typography>}
+                                        secondary={isOnline ? `${member.role} • Online` : member.role}
+                                    />
+                                </ListItemButton>
+                            );
+                        })}
                     </List>
                 </DialogContent>
             </Dialog>
 
-            {/* Toast Notification (Copy feedback) */}
+            {/* Toast Notification */}
             <Snackbar
                 open={Boolean(toastMsg)}
                 autoHideDuration={2000}

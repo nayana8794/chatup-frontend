@@ -7,6 +7,10 @@ import { SECURE_WS_URL } from "../config";
 
 export type RealtimeEventType =
     | "NEW_CHAT_MESSAGE"
+    | "USER_PRESENCE"
+    | "CHAT_TYPING"
+    | "CHAT_READ_RECEIPT"
+    | "CHAT_MESSAGE_PINNED"
     | "MOM_PUBLISHED"
     | "MOM_SAVED"
     | "MOM_DELETED"
@@ -40,6 +44,7 @@ export interface RealtimeEvent {
 export interface RealtimeContextType {
     totalUnread: number;
     pendingPollsCount: number;
+    onlineUserIds: string[];
     refreshUnread: () => void;
     refreshPendingPolls: () => void;
     lastEvent: RealtimeEvent | null;
@@ -48,6 +53,7 @@ export interface RealtimeContextType {
 export const RealtimeContext = createContext<RealtimeContextType>({
     totalUnread: 0,
     pendingPollsCount: 0,
+    onlineUserIds: [],
     refreshUnread: () => { },
     refreshPendingPolls: () => { },
     lastEvent: null,
@@ -57,6 +63,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const { user } = useAuth();
     const [totalUnread, setTotalUnread] = useState(0);
     const [pendingPollsCount, setPendingPollsCount] = useState(0);
+    const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
     const [lastEvent, setLastEvent] = useState<RealtimeEvent | null>(null);
     const socketRef = useRef<WebSocket | null>(null);
     const pingIntervalRef = useRef<any>(null);
@@ -72,6 +79,17 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
         }
     }, []);
+
+    const refreshOnlineUsers = useCallback(async () => {
+        if (!user || user.role === "SUPER_ADMIN") {
+            setOnlineUserIds([]);
+            return;
+        }
+        try {
+            const res = await apiClient.get<{ online_user_ids: string[] }>("/chat/online-users");
+            setOnlineUserIds((res.data.online_user_ids || []).map((id) => String(id).toLowerCase()));
+        } catch { }
+    }, [user]);
 
     const refreshPendingPolls = useCallback(async () => {
         if (!user || user.role === "SUPER_ADMIN") return;
@@ -94,7 +112,8 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     useEffect(() => {
         refreshUnread();
         refreshPendingPolls();
-    }, [refreshUnread, refreshPendingPolls]);
+        refreshOnlineUsers();
+    }, [refreshUnread, refreshPendingPolls, refreshOnlineUsers]);
 
     const connectSocket = useCallback(() => {
         if (!user || isUnmountingRef.current) return;
@@ -110,6 +129,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         socketRef.current = ws;
 
         ws.onopen = () => {
+            refreshOnlineUsers();
             pingIntervalRef.current = setInterval(() => {
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send("ping");
@@ -121,6 +141,11 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             try {
                 const data: RealtimeEvent = JSON.parse(e.data);
                 setLastEvent(data);
+
+                if (data.type === "USER_PRESENCE" && Array.isArray(data.online_user_ids)) {
+                    setOnlineUserIds(data.online_user_ids.map((id: string) => String(id).toLowerCase()));
+                    return;
+                }
 
                 if (data.type === "NEW_CHAT_MESSAGE") {
                     const isSender =
@@ -167,7 +192,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
 
         ws.onerror = () => { };
-    }, [user, refreshUnread, refreshPendingPolls]);
+    }, [user, refreshUnread, refreshPendingPolls, refreshOnlineUsers]);
 
     useEffect(() => {
         isUnmountingRef.current = false;
@@ -194,6 +219,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             value={{
                 totalUnread,
                 pendingPollsCount,
+                onlineUserIds,
                 refreshUnread,
                 refreshPendingPolls,
                 lastEvent,
