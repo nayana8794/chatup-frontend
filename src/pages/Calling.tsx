@@ -58,6 +58,7 @@ import {
     startOutgoingRingback,
     stopOutgoingRingback,
     playCallConnectedChime,
+    playNotificationChime,
 } from "../utils/sound";
 import apiClient from "../api/client";
 import { SECURE_WS_URL } from "../config";
@@ -72,6 +73,17 @@ interface RemoteParticipant {
     videoEnabled: boolean;
     isScreenSharing?: boolean;
     isHost?: boolean;
+}
+
+interface RemoteMediaStateCache {
+    audioMuted: boolean;
+    videoEnabled: boolean;
+    isScreenSharing: boolean;
+}
+
+interface ScreenShareRequest {
+    id: string;
+    name: string;
 }
 
 interface FloatingEmoji {
@@ -144,6 +156,7 @@ const ParticipantVideoTile: React.FC<{
 }) => {
         const { t } = useTranslation();
         const videoRef = useRef<HTMLVideoElement>(null);
+        const audioRef = useRef<HTMLAudioElement>(null);
 
         const hasLiveVideoTrack = Boolean(
             stream &&
@@ -170,6 +183,16 @@ const ParticipantVideoTile: React.FC<{
             video.play().catch(() => { });
         }, [stream, isLocal, isScreenShare, showVideo]);
 
+        // Keep remote audio playing reliably even when camera is off
+        useEffect(() => {
+            const audio = audioRef.current;
+            if (!audio || isLocal || showVideo || !stream) return;
+            if (audio.srcObject !== stream) {
+                audio.srcObject = stream;
+            }
+            audio.play().catch(() => { });
+        }, [stream, isLocal, showVideo]);
+
         return (
             <Box
                 sx={{
@@ -186,6 +209,8 @@ const ParticipantVideoTile: React.FC<{
                     justifyContent: "center",
                 }}
             >
+                {!isLocal && !showVideo && <audio ref={audioRef} autoPlay playsInline />}
+
                 {showVideo ? (
                     <video
                         ref={videoRef}
@@ -352,6 +377,7 @@ export const Calling: React.FC<{
     const [isActualHost, setIsActualHost] = useState<boolean>(initialIsInitiator);
     const [canShareScreen, setCanShareScreen] = useState<boolean>(initialIsInitiator);
     const [screenShareAllowedIds, setScreenShareAllowedIds] = useState<string[]>([]);
+    const [screenShareRequests, setScreenShareRequests] = useState<ScreenShareRequest[]>([]);
     const [hostExitDialogOpen, setHostExitDialogOpen] = useState(false);
     const [callToast, setCallToast] = useState<string | null>(null);
 
@@ -390,8 +416,14 @@ export const Calling: React.FC<{
     const localStreamRef = useRef<MediaStream | null>(null);
     const screenStreamRef = useRef<MediaStream | null>(null);
     const isScreenSharingRef = useRef<boolean>(false);
+    const audioMutedRef = useRef<boolean>(false);
+    const videoMutedRef = useRef<boolean>(initialCallType === "audio");
+    const callTypeRef = useRef<"video" | "audio">(initialCallType);
+    const lastShareReqAtRef = useRef<number>(0);
 
     const peerConnectionsRef = useRef<{ [peerId: string]: RTCPeerConnection }>({});
+    const remoteParticipantsRef = useRef<RemoteParticipant[]>([]);
+    const remoteMediaStateRef = useRef<Record<string, RemoteMediaStateCache>>({});
     const iceCandidateBuffersRef = useRef<{ [peerId: string]: RTCIceCandidateInit[] }>({});
     const wsRef = useRef<WebSocket | null>(null);
     const currentRoomIdRef = useRef<string | null>(initialRoomId ?? null);
@@ -407,6 +439,22 @@ export const Calling: React.FC<{
     useEffect(() => {
         isScreenSharingRef.current = isScreenSharing;
     }, [isScreenSharing]);
+
+    useEffect(() => {
+        audioMutedRef.current = audioMuted;
+    }, [audioMuted]);
+
+    useEffect(() => {
+        videoMutedRef.current = videoMuted;
+    }, [videoMuted]);
+
+    useEffect(() => {
+        callTypeRef.current = callType;
+    }, [callType]);
+
+    useEffect(() => {
+        remoteParticipantsRef.current = remoteParticipants;
+    }, [remoteParticipants]);
 
     useEffect(() => {
         let timer: any = null;
@@ -545,6 +593,7 @@ export const Calling: React.FC<{
         setIsScreenSharing(false);
         setCanShareScreen(false);
         setScreenShareAllowedIds([]);
+        setScreenShareRequests([]);
         setRoomHostId(null);
         setIsActualHost(false);
         setRaisedHands({});
@@ -553,6 +602,8 @@ export const Calling: React.FC<{
             try { pc.close(); } catch { }
         });
         peerConnectionsRef.current = {};
+        remoteParticipantsRef.current = [];
+        remoteMediaStateRef.current = {};
         iceCandidateBuffersRef.current = {};
         setRemoteParticipants([]);
 
@@ -617,6 +668,19 @@ export const Calling: React.FC<{
         }
     };
 
+    const sendMyMediaState = (ws: WebSocket | null) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        ws.send(
+            JSON.stringify({
+                type: "peer-media-state",
+                peer_id: user?.user_id,
+                audio_muted: audioMutedRef.current,
+                video_enabled: !videoMutedRef.current && callTypeRef.current === "video",
+                is_screen_sharing: isScreenSharingRef.current,
+            })
+        );
+    };
+
     const getOrCreatePeerConnection = (
         targetPeerId: string,
         targetPeerName: string,
@@ -624,12 +688,13 @@ export const Calling: React.FC<{
         isInitiator: boolean,
         targetIsHost = false
     ): RTCPeerConnection => {
-        if (peerConnectionsRef.current[targetPeerId]) {
-            return peerConnectionsRef.current[targetPeerId];
+        const targetKey = targetPeerId.toLowerCase();
+        if (peerConnectionsRef.current[targetKey]) {
+            return peerConnectionsRef.current[targetKey];
         }
 
         const pc = new RTCPeerConnection(RTC_CONFIG);
-        peerConnectionsRef.current[targetPeerId] = pc;
+        peerConnectionsRef.current[targetKey] = pc;
 
         if (localStreamRef.current) {
             localStreamRef.current.getTracks().forEach((track) => {
@@ -638,32 +703,59 @@ export const Calling: React.FC<{
         }
 
         pc.ontrack = (evt) => {
-            const remoteStream = evt.streams?.[0];
-            if (!remoteStream) return;
+            const existingPeer = remoteParticipantsRef.current.find(
+                (p) => p.peerId.toLowerCase() === targetKey
+            );
+            const baseStream = evt.streams?.[0] || existingPeer?.stream || new MediaStream();
+            if (!baseStream.getTracks().some((tr) => tr.id === evt.track.id)) {
+                baseStream.addTrack(evt.track);
+            }
 
-            setRemoteParticipants((prev) => {
-                const existing = prev.find((p) => p.peerId.toLowerCase() === targetPeerId.toLowerCase());
-                if (existing) {
-                    return prev.map((p) =>
-                        p.peerId.toLowerCase() === targetPeerId.toLowerCase()
-                            ? { ...p, stream: remoteStream, isHost: targetIsHost || p.isHost }
-                            : p
-                    );
-                }
-                return [
-                    ...prev,
-                    {
-                        peerId: targetPeerId,
-                        peerName: targetPeerName,
-                        peerRole: targetPeerRole,
-                        stream: remoteStream,
-                        audioMuted: false,
-                        videoEnabled: callType === "video",
-                        isScreenSharing: false,
-                        isHost: targetIsHost,
-                    },
-                ];
-            });
+            const refreshParticipantStream = () => {
+                const updatedStream = new MediaStream(baseStream.getTracks());
+                const cachedMedia = remoteMediaStateRef.current[targetKey];
+                const hasRemoteVideo = updatedStream.getVideoTracks().some((tr) => tr.readyState === "live");
+
+                setRemoteParticipants((prev) => {
+                    const existing = prev.find((p) => p.peerId.toLowerCase() === targetKey);
+                    if (existing) {
+                        return prev.map((p) =>
+                            p.peerId.toLowerCase() === targetKey
+                                ? {
+                                    ...p,
+                                    stream: updatedStream,
+                                    audioMuted: cachedMedia ? cachedMedia.audioMuted : p.audioMuted,
+                                    videoEnabled: cachedMedia
+                                        ? cachedMedia.videoEnabled
+                                        : hasRemoteVideo || p.videoEnabled,
+                                    isScreenSharing: cachedMedia ? cachedMedia.isScreenSharing : p.isScreenSharing,
+                                    isHost: targetIsHost || p.isHost,
+                                }
+                                : p
+                        );
+                    }
+                    return [
+                        ...prev,
+                        {
+                            peerId: targetPeerId,
+                            peerName: targetPeerName,
+                            peerRole: targetPeerRole,
+                            stream: updatedStream,
+                            audioMuted: cachedMedia ? cachedMedia.audioMuted : false,
+                            videoEnabled: cachedMedia
+                                ? cachedMedia.videoEnabled
+                                : hasRemoteVideo || callTypeRef.current === "video",
+                            isScreenSharing: cachedMedia ? cachedMedia.isScreenSharing : false,
+                            isHost: targetIsHost,
+                        },
+                    ];
+                });
+            };
+
+            refreshParticipantStream();
+            evt.track.onunmute = () => {
+                refreshParticipantStream();
+            };
         };
 
         pc.onicecandidate = (evt) => {
@@ -712,10 +804,15 @@ export const Calling: React.FC<{
         currentRoomIdRef.current = roomId;
         const isAudio = selectedType === "audio";
         setCallType(selectedType);
+        callTypeRef.current = selectedType;
         setVideoMuted(isAudio);
+        videoMutedRef.current = isAudio;
+        setAudioMuted(false);
+        audioMutedRef.current = false;
         setPermError("");
         setStatusText(t("call_accessing_devices", "Accessing audio & devices…"));
         setRemoteParticipants([]);
+        remoteMediaStateRef.current = {};
         setIsCallerWaiting(isInitiator);
         setIsActualHost(isInitiator);
         setCanShareScreen(isInitiator);
@@ -723,15 +820,39 @@ export const Calling: React.FC<{
         let stream: MediaStream;
         const wantVideo = !isAudio;
 
-        try {
-            stream = await navigator.mediaDevices.getUserMedia({
-                video: wantVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false,
+        const acquireVideoAudio = () =>
+            navigator.mediaDevices.getUserMedia({
+                video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
                 audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
             });
-        } catch {
+
+        if (wantVideo) {
             try {
-                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                if (wantVideo) setPermError(t("call_no_cam_audio_only", "Camera not available – running in audio-only mode"));
+                stream = await acquireVideoAudio();
+            } catch {
+                // Brief retry in case camera hardware is still releasing after leaving
+                await new Promise((r) => setTimeout(r, 350));
+                try {
+                    stream = await acquireVideoAudio();
+                } catch {
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        setVideoMuted(true);
+                        videoMutedRef.current = true;
+                        setPermError(t("call_no_cam_audio_only", "Camera not available – running in audio-only mode"));
+                    } catch {
+                        setIsCallerWaiting(false);
+                        setPermError(t("call_mic_denied", "Microphone access denied. Please check browser permissions."));
+                        setView("lobby");
+                        return;
+                    }
+                }
+            }
+        } else {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+                });
             } catch {
                 setIsCallerWaiting(false);
                 setPermError(t("call_mic_denied", "Microphone access denied. Please check browser permissions."));
@@ -757,15 +878,7 @@ export const Calling: React.FC<{
                     ? t("call_ringing_members", "Ringing selected members…")
                     : t("call_connected_conf", "Connected to conference")
             );
-            ws.send(
-                JSON.stringify({
-                    type: "peer-media-state",
-                    peer_id: user?.user_id,
-                    audio_muted: false,
-                    video_enabled: wantVideo,
-                    is_screen_sharing: false,
-                })
-            );
+            sendMyMediaState(ws);
         };
 
         ws.onmessage = async (evt) => {
@@ -778,6 +891,7 @@ export const Calling: React.FC<{
             if (type === "room-info") {
                 const incomingType = (String(msg.call_type || "video").toLowerCase()) as "video" | "audio";
                 setCallType(incomingType);
+                callTypeRef.current = incomingType;
                 if (msg.host_id) {
                     setRoomHostId(String(msg.host_id).toLowerCase());
                 }
@@ -791,10 +905,31 @@ export const Calling: React.FC<{
                 }
                 if (incomingType === "audio") {
                     setVideoMuted(true);
+                    videoMutedRef.current = true;
                     localStreamRef.current?.getVideoTracks().forEach((tr) => {
                         tr.enabled = false;
                         tr.stop();
                     });
+                }
+                return;
+            }
+
+            if (type === "screen-share-requested") {
+                const reqId = String(msg.requester_id || "").toLowerCase();
+                const reqName = String(msg.requester_name || "Member");
+                if (!reqId) return;
+                playNotificationChime();
+                setScreenShareRequests((prev) => {
+                    if (prev.some((r) => r.id === reqId)) return prev;
+                    return [...prev, { id: reqId, name: reqName }];
+                });
+                return;
+            }
+
+            if (type === "screen-share-declined") {
+                const targetId = String(msg.target_peer_id || "").toLowerCase();
+                if (targetId === myUserIdLower) {
+                    setCallToast(t("call_screen_share_declined", "The host declined your screen share request."));
                 }
                 return;
             }
@@ -807,6 +942,9 @@ export const Calling: React.FC<{
                     setScreenShareAllowedIds(
                         msg.screen_share_allowed_ids.map((id) => String(id).toLowerCase())
                     );
+                }
+                if (allowed) {
+                    setScreenShareRequests((prev) => prev.filter((r) => r.id !== targetId));
                 }
 
                 if (targetId === myUserIdLower) {
@@ -833,6 +971,12 @@ export const Calling: React.FC<{
             if (type === "peer-mute-status") {
                 const targetPeerId = String(msg.peer_id || "").toLowerCase();
                 const isAudioMuted = Boolean(msg.audio_muted);
+                const prevCached = remoteMediaStateRef.current[targetPeerId] || {
+                    audioMuted: false,
+                    videoEnabled: callTypeRef.current === "video",
+                    isScreenSharing: false,
+                };
+                remoteMediaStateRef.current[targetPeerId] = { ...prevCached, audioMuted: isAudioMuted };
 
                 setRemoteParticipants((prev) =>
                     prev.map((p) =>
@@ -845,6 +989,12 @@ export const Calling: React.FC<{
             if (type === "peer-video-status") {
                 const targetPeerId = String(msg.peer_id || "").toLowerCase();
                 const isVideoEnabled = Boolean(msg.video_enabled);
+                const prevCached = remoteMediaStateRef.current[targetPeerId] || {
+                    audioMuted: false,
+                    videoEnabled: true,
+                    isScreenSharing: false,
+                };
+                remoteMediaStateRef.current[targetPeerId] = { ...prevCached, videoEnabled: isVideoEnabled };
 
                 setRemoteParticipants((prev) =>
                     prev.map((p) =>
@@ -856,6 +1006,13 @@ export const Calling: React.FC<{
 
             if (type === "screen-share-started") {
                 const targetPeerId = String(msg.sender_id || "").toLowerCase();
+                const prevCached = remoteMediaStateRef.current[targetPeerId] || {
+                    audioMuted: false,
+                    videoEnabled: true,
+                    isScreenSharing: false,
+                };
+                remoteMediaStateRef.current[targetPeerId] = { ...prevCached, isScreenSharing: true };
+
                 setRemoteParticipants((prev) =>
                     prev.map((p) =>
                         p.peerId.toLowerCase() === targetPeerId ? { ...p, isScreenSharing: true } : p
@@ -866,6 +1023,13 @@ export const Calling: React.FC<{
 
             if (type === "screen-share-stopped") {
                 const targetPeerId = String(msg.sender_id || "").toLowerCase();
+                const prevCached = remoteMediaStateRef.current[targetPeerId] || {
+                    audioMuted: false,
+                    videoEnabled: true,
+                    isScreenSharing: false,
+                };
+                remoteMediaStateRef.current[targetPeerId] = { ...prevCached, isScreenSharing: false };
+
                 setRemoteParticipants((prev) =>
                     prev.map((p) =>
                         p.peerId.toLowerCase() === targetPeerId ? { ...p, isScreenSharing: false } : p
@@ -880,6 +1044,12 @@ export const Calling: React.FC<{
                 const isVideoEnabled = Boolean(msg.video_enabled);
                 const isSharing = Boolean(msg.is_screen_sharing);
 
+                remoteMediaStateRef.current[targetPeerId] = {
+                    audioMuted: isAudioMuted,
+                    videoEnabled: isVideoEnabled,
+                    isScreenSharing: isSharing,
+                };
+
                 setRemoteParticipants((prev) =>
                     prev.map((p) =>
                         p.peerId.toLowerCase() === targetPeerId
@@ -891,11 +1061,11 @@ export const Calling: React.FC<{
             }
 
             if (type === "existing-peer") {
-                const pId = msg.peer_id as string;
+                const pId = String(msg.peer_id || "").toLowerCase();
                 const pIsHost = Boolean(msg.is_host);
                 setRemoteParticipants((prev) =>
                     prev.map((p) =>
-                        p.peerId.toLowerCase() === pId.toLowerCase() ? { ...p, isHost: pIsHost } : p
+                        p.peerId.toLowerCase() === pId ? { ...p, isHost: pIsHost } : p
                     )
                 );
                 return;
@@ -908,6 +1078,8 @@ export const Calling: React.FC<{
                 const pIsHost = Boolean(msg.is_host);
 
                 getOrCreatePeerConnection(pId, pName, pRole, true, pIsHost);
+                // Re-send our current media state so the newly joined / rejoined peer sees our cam/mic/share status
+                sendMyMediaState(ws);
             } else if (type === "offer") {
                 const targetId = String(msg.target_peer_id || "").toLowerCase();
                 if (targetId && targetId !== myUserIdLower) return;
@@ -920,7 +1092,7 @@ export const Calling: React.FC<{
 
                 try {
                     await pc.setRemoteDescription(new RTCSessionDescription(msg.offer as RTCSessionDescriptionInit));
-                    await drainIceForPeer(senderId, pc);
+                    await drainIceForPeer(senderId.toLowerCase(), pc);
 
                     const answer = await pc.createAnswer();
                     await pc.setLocalDescription(answer);
@@ -935,6 +1107,7 @@ export const Calling: React.FC<{
                             })
                         );
                     }
+                    sendMyMediaState(ws);
                 } catch (err: any) {
                     if (err.name !== "InvalidStateError") console.error("Offer error from peer:", senderId, err);
                 }
@@ -943,13 +1116,14 @@ export const Calling: React.FC<{
                 if (targetId && targetId !== myUserIdLower) return;
 
                 const senderId = msg.sender_id as string;
-                const pc = peerConnectionsRef.current[senderId];
+                const senderKey = senderId.toLowerCase();
+                const pc = peerConnectionsRef.current[senderKey];
 
                 if (!pc || pc.signalingState !== "have-local-offer") return;
 
                 try {
                     await pc.setRemoteDescription(new RTCSessionDescription(msg.answer as RTCSessionDescriptionInit));
-                    await drainIceForPeer(senderId, pc);
+                    await drainIceForPeer(senderKey, pc);
                 } catch (err: any) {
                     if (err.name !== "InvalidStateError") console.error("Answer error from peer:", senderId, err);
                 }
@@ -958,16 +1132,17 @@ export const Calling: React.FC<{
                 if (targetId && targetId !== myUserIdLower) return;
 
                 const senderId = msg.sender_id as string;
+                const senderKey = senderId.toLowerCase();
                 const cand = msg.candidate as RTCIceCandidateInit;
-                const pc = peerConnectionsRef.current[senderId];
+                const pc = peerConnectionsRef.current[senderKey];
 
                 if (pc && pc.remoteDescription) {
                     try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch { }
                 } else {
-                    if (!iceCandidateBuffersRef.current[senderId]) {
-                        iceCandidateBuffersRef.current[senderId] = [];
+                    if (!iceCandidateBuffersRef.current[senderKey]) {
+                        iceCandidateBuffersRef.current[senderKey] = [];
                     }
-                    iceCandidateBuffersRef.current[senderId].push(cand);
+                    iceCandidateBuffersRef.current[senderKey].push(cand);
                 }
             } else if (type === "raise-hand") {
                 const peerId = msg.peer_id as string;
@@ -984,12 +1159,14 @@ export const Calling: React.FC<{
             } else if (type === "force-mute") {
                 const audioTracks = localStreamRef.current?.getAudioTracks() ?? [];
                 audioTracks.forEach((tr) => { tr.enabled = false; });
+                audioMutedRef.current = true;
                 setAudioMuted(true);
                 broadcastMuteState(true);
                 setCallToast(t("call_host_muted_you", "The President / Host has muted your microphone."));
             } else if (type === "force-stop-video") {
                 const videoTracks = localStreamRef.current?.getVideoTracks() ?? [];
                 videoTracks.forEach((tr) => { tr.enabled = false; tr.stop(); });
+                videoMutedRef.current = true;
                 setVideoMuted(true);
                 broadcastVideoState(false);
                 setCallToast(t("call_host_stopped_cam", "The President / Host has turned off your camera."));
@@ -997,21 +1174,16 @@ export const Calling: React.FC<{
                 alert(t("call_host_kicked_you", "You have been removed from the meeting by the President / Host."));
                 handleExplicitHangUp(false);
             } else if (type === "peer-left" || type === "hangup") {
-                const pId = String(msg.peer_id || "");
-                const pIdLower = pId.toLowerCase();
-                if (peerConnectionsRef.current[pId]) {
-                    try { peerConnectionsRef.current[pId].close(); } catch { }
-                    delete peerConnectionsRef.current[pId];
+                const pIdLower = String(msg.peer_id || "").toLowerCase();
+                if (peerConnectionsRef.current[pIdLower]) {
+                    try { peerConnectionsRef.current[pIdLower].close(); } catch { }
+                    delete peerConnectionsRef.current[pIdLower];
                 }
-                Object.keys(peerConnectionsRef.current).forEach((k) => {
-                    if (k.toLowerCase() === pIdLower) {
-                        try { peerConnectionsRef.current[k].close(); } catch { }
-                        delete peerConnectionsRef.current[k];
-                    }
-                });
-                delete iceCandidateBuffersRef.current[pId];
+                delete iceCandidateBuffersRef.current[pIdLower];
+                delete remoteMediaStateRef.current[pIdLower];
 
                 setRemoteParticipants((prev) => prev.filter((p) => p.peerId.toLowerCase() !== pIdLower));
+                setScreenShareRequests((prev) => prev.filter((r) => r.id !== pIdLower));
                 setRaisedHands((prev) => {
                     const next = { ...prev };
                     Object.keys(next).forEach((k) => {
@@ -1030,7 +1202,7 @@ export const Calling: React.FC<{
                     type: "peer-media-state",
                     peer_id: user?.user_id,
                     audio_muted: isMuted,
-                    video_enabled: !videoMuted && callType === "video",
+                    video_enabled: !videoMutedRef.current && callTypeRef.current === "video",
                     is_screen_sharing: isScreenSharingRef.current,
                 })
             );
@@ -1060,6 +1232,7 @@ export const Calling: React.FC<{
         const tracks = localStreamRef.current?.getAudioTracks() ?? [];
         const nextMuteState = !audioMuted;
         tracks.forEach((tr) => { tr.enabled = !nextMuteState; });
+        audioMutedRef.current = nextMuteState;
         setAudioMuted(nextMuteState);
         broadcastMuteState(nextMuteState);
     }
@@ -1095,7 +1268,9 @@ export const Calling: React.FC<{
                     });
                 }
 
+                callTypeRef.current = "video";
                 setCallType("video");
+                videoMutedRef.current = false;
                 setVideoMuted(false);
                 broadcastVideoState(true);
             } catch {
@@ -1104,6 +1279,7 @@ export const Calling: React.FC<{
         } else {
             const tracks = localStreamRef.current?.getVideoTracks() ?? [];
             tracks.forEach((tr) => { tr.enabled = false; tr.stop(); });
+            videoMutedRef.current = true;
             setVideoMuted(true);
             broadcastVideoState(false);
         }
@@ -1166,11 +1342,33 @@ export const Calling: React.FC<{
                 target_peer_id: targetPeerId,
             })
         );
+        if (!currentlyAllowed) {
+            setScreenShareRequests((prev) => prev.filter((r) => r.id !== targetPeerId.toLowerCase()));
+        }
+    }
+
+    function hostDeclineScreenShareRequest(requesterId: string) {
+        setScreenShareRequests((prev) => prev.filter((r) => r.id !== requesterId));
+        if (wsRef.current?.readyState === WebSocket.OPEN && isActualHost) {
+            wsRef.current.send(
+                JSON.stringify({
+                    type: "host-decline-screen-share",
+                    target_peer_id: requesterId,
+                })
+            );
+        }
     }
 
     async function toggleScreen() {
         if (!isActualHost && !canShareScreen) {
-            setCallToast(t("call_screen_share_not_allowed", "Ask the meeting host to grant you screen share permission."));
+            const nowMs = Date.now();
+            if (wsRef.current?.readyState === WebSocket.OPEN && nowMs - lastShareReqAtRef.current > 5000) {
+                lastShareReqAtRef.current = nowMs;
+                wsRef.current.send(JSON.stringify({ type: "request-screen-share" }));
+                setCallToast(t("call_screen_share_request_sent", "Screen share request sent to the host."));
+            } else {
+                setCallToast(t("call_screen_share_not_allowed", "Waiting for the host to approve your screen share request."));
+            }
             return;
         }
 
@@ -1490,6 +1688,81 @@ export const Calling: React.FC<{
                             : `${t("call_participants_btn", "Participants")} (${remoteParticipants.length + 1})`}
                     </Button>
                 </Box>
+
+                {/* Host Floating Screen Share Permission Request Banners */}
+                {isActualHost && screenShareRequests.length > 0 && (
+                    <Stack
+                        spacing={1}
+                        sx={{
+                            position: "absolute",
+                            top: "max(64px, calc(env(safe-area-inset-top, 14px) + 52px))",
+                            left: "50%",
+                            transform: "translateX(-50%)",
+                            zIndex: 55,
+                            width: { xs: "calc(100% - 24px)", sm: 440 },
+                            maxWidth: 460,
+                        }}
+                    >
+                        {screenShareRequests.map((req) => (
+                            <Paper
+                                key={req.id}
+                                elevation={10}
+                                sx={{
+                                    px: 2,
+                                    py: 1.3,
+                                    borderRadius: 3,
+                                    bgcolor: "rgba(0, 47, 108, 0.96)",
+                                    border: "1.5px solid #F2A900",
+                                    color: "white",
+                                    backdropFilter: "blur(12px)",
+                                    boxShadow: "0 10px 28px rgba(0,0,0,0.5)",
+                                }}
+                            >
+                                <Stack
+                                    direction={{ xs: "column", sm: "row" }}
+                                    spacing={1.2}
+                                    sx={{ alignItems: { xs: "stretch", sm: "center" }, justifyContent: "space-between" }}
+                                >
+                                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", minWidth: 0 }}>
+                                        <PresentToAllIcon sx={{ color: "#F2A900", flexShrink: 0 }} />
+                                        <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                                            {req.name} {t("call_wants_to_share_screen", "wants to share their screen")}
+                                        </Typography>
+                                    </Stack>
+                                    <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end", flexShrink: 0 }}>
+                                        <Button
+                                            size="small"
+                                            variant="outlined"
+                                            onClick={() => hostDeclineScreenShareRequest(req.id)}
+                                            sx={{
+                                                color: "rgba(255,255,255,0.85)",
+                                                borderColor: "rgba(255,255,255,0.35)",
+                                                fontWeight: 800,
+                                                textTransform: "none",
+                                            }}
+                                        >
+                                            {t("call_decline_share_btn", "Decline")}
+                                        </Button>
+                                        <Button
+                                            size="small"
+                                            variant="contained"
+                                            onClick={() => hostTogglePeerScreenShare(req.id, false)}
+                                            sx={{
+                                                bgcolor: "#F2A900",
+                                                color: "#002F6C",
+                                                fontWeight: 900,
+                                                textTransform: "none",
+                                                "&:hover": { bgcolor: "#d99800" },
+                                            }}
+                                        >
+                                            {t("call_allow_share_btn", "Allow")}
+                                        </Button>
+                                    </Stack>
+                                </Stack>
+                            </Paper>
+                        ))}
+                    </Stack>
+                )}
 
                 {/* Priority Screen Sharing Stage Layout */}
                 {hasActiveScreenShare ? (
