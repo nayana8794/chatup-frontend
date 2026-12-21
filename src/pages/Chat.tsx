@@ -177,7 +177,7 @@ const highlightText = (text: string, query: string): React.ReactNode => {
     );
 };
 
-export const Chat: React.FC<{ onBack?: () => void }> = () => {
+export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { t, i18n } = useTranslation();
     const { user } = useAuth();
     const { refreshUnread } = useRealtime();
@@ -627,6 +627,11 @@ export const Chat: React.FC<{ onBack?: () => void }> = () => {
         }
     };
 
+    const handleBackToDashboard = () => {
+        refreshUnread();
+        onBack();
+    };
+
     const getDateSeparatorLabel = (dateStr: string) => {
         const d = parseUtcDate(dateStr);
         const today = new Date();
@@ -762,7 +767,7 @@ export const Chat: React.FC<{ onBack?: () => void }> = () => {
             maxWidth="xl"
             disableGutters={hideOuterHeaderOnMobile}
             sx={{
-                py: hideOuterHeaderOnMobile ? 0 : { xs: 1.2, sm: 3 },
+                py: hideOuterHeaderOnMobile ? 0 : { xs: 1, sm: 3 },
                 px: hideOuterHeaderOnMobile ? 0 : { xs: 1, sm: 3 },
                 flex: { xs: 1, sm: "none" },
                 display: { xs: "flex", sm: "block" },
@@ -770,31 +775,40 @@ export const Chat: React.FC<{ onBack?: () => void }> = () => {
                 minHeight: { xs: 0, sm: "auto" },
             }}
         >
-            {/* Compact Outer Header Bar (Automatically hidden inside active mobile conversation) */}
+            {/* Outer Header Bar (Automatically hidden inside active mobile conversation for max message space) */}
             {!hideOuterHeaderOnMobile && (
                 <Stack
                     direction={{ xs: "column", sm: "row" }}
-                    spacing={{ xs: 1, sm: 2 }}
+                    spacing={{ xs: 1.2, sm: 2 }}
                     sx={{
-                        justifyContent: isOfficer ? "space-between" : "center",
+                        justifyContent: "space-between",
                         alignItems: { xs: "stretch", sm: "center" },
-                        mb: { xs: 1.2, sm: 2.2 },
+                        mb: { xs: 1.5, sm: 2.5 },
                         flexShrink: 0,
                     }}
                 >
+                    <Button
+                        startIcon={<ArrowBackIcon />}
+                        onClick={handleBackToDashboard}
+                        variant="outlined"
+                        sx={{ fontWeight: "bold", minHeight: 44, borderRadius: 2.5 }}
+                    >
+                        {t("back_to_dashboard")}
+                    </Button>
+
                     <Typography
                         variant="h5"
                         sx={{
                             fontWeight: 900,
-                            textAlign: { xs: "center", sm: isOfficer ? "left" : "center" },
+                            textAlign: { xs: "center", sm: "left" },
                             color: isDark ? "#F2A900" : "primary.main",
-                            fontSize: { xs: "1.25rem", sm: "1.55rem" },
+                            fontSize: { xs: "1.25rem", sm: "1.5rem" },
                         }}
                     >
                         💬 {t("chat_title")}
                     </Typography>
 
-                    {isOfficer && (
+                    {isOfficer ? (
                         <Button
                             variant="contained"
                             color="primary"
@@ -804,6 +818,8 @@ export const Chat: React.FC<{ onBack?: () => void }> = () => {
                         >
                             {t("start_chat_with")}
                         </Button>
+                    ) : (
+                        <Box sx={{ width: { xs: 0, sm: 160 }, display: { xs: "none", sm: "block" } }} />
                     )}
                 </Stack>
             )}
