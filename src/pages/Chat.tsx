@@ -1,4 +1,3 @@
-// chatup/frontend/src/pages/Chat.tsx
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
     Avatar,
@@ -775,9 +774,10 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 minHeight: { xs: 0, sm: "auto" },
             }}
         >
-            {/* Outer Header Bar (Automatically hidden inside active mobile conversation for max message space) */}
+            {/* Outer Header Bar (Hidden inside active mobile conversation; Back button hidden on xs phones) */}
             {!hideOuterHeaderOnMobile && (
                 <Stack
+                    useFlexGap
                     direction={{ xs: "column", sm: "row" }}
                     spacing={{ xs: 1.2, sm: 2 }}
                     sx={{
@@ -791,7 +791,12 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         startIcon={<ArrowBackIcon />}
                         onClick={handleBackToDashboard}
                         variant="outlined"
-                        sx={{ fontWeight: "bold", minHeight: 44, borderRadius: 2.5 }}
+                        sx={{
+                            fontWeight: "bold",
+                            minHeight: 44,
+                            borderRadius: 2.5,
+                            display: { xs: "none", sm: "inline-flex" },
+                        }}
                     >
                         {t("back_to_dashboard")}
                     </Button>

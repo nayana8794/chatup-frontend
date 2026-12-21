@@ -361,6 +361,7 @@ export const MeetingMinutes: React.FC<{ onBack: () => void }> = ({ onBack }) => 
             {view === "list" && (
                 <>
                     <Stack
+                        useFlexGap
                         direction={{ xs: "column", sm: "row" }}
                         spacing={2}
                         sx={{
@@ -373,7 +374,12 @@ export const MeetingMinutes: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                             startIcon={<ArrowBackIcon />}
                             onClick={onBack}
                             variant="outlined"
-                            sx={{ fontWeight: 800, minHeight: 48, borderRadius: 2.5 }}
+                            sx={{
+                                fontWeight: 800,
+                                minHeight: 48,
+                                borderRadius: 2.5,
+                                display: { xs: "none", sm: "inline-flex" },
+                            }}
                         >
                             {t("back_to_dashboard", "Back to Dashboard")}
                         </Button>
@@ -751,7 +757,7 @@ export const MeetingMinutes: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                 </Box>
             )}
 
-            {/* ================= SECTION D: MS WORD-STYLE EDITOR VIEW ================= */}
+            {/* ================= SECTION D: DOCUMENT EDITOR VIEW ================= */}
             {view === "editor" && (
                 <Box>
                     <Stack

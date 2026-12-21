@@ -371,8 +371,9 @@ export const MembershipDues: React.FC<{ onBack: () => void }> = ({ onBack }) => 
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2, sm: 3 } }}>
-            {/* Top Header Bar: 100% Center-Aligned on Desktop matching Events & Voting */}
+            {/* Top Header Bar: Center-Aligned on Desktop */}
             <Stack
+                useFlexGap
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
@@ -381,8 +382,8 @@ export const MembershipDues: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                     mb: 3.5,
                 }}
             >
-                {/* Left Slot: Back Button with Balanced Sizing */}
-                <Box sx={{ minWidth: { sm: 200 } }}>
+                {/* Left Slot: Back Button (Desktop sm+ only) */}
+                <Box sx={{ minWidth: { sm: 200 }, display: { xs: "none", sm: "block" } }}>
                     <Button
                         startIcon={<ArrowBackIcon />}
                         onClick={onBack}
@@ -403,7 +404,7 @@ export const MembershipDues: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                     </Button>
                 </Box>
 
-                {/* Center Slot: 100% Mathematically Centered Title */}
+                {/* Center Slot: Centered Title */}
                 <Typography
                     variant="h5"
                     sx={{
@@ -421,7 +422,7 @@ export const MembershipDues: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                     💶 {t("dues_title", "Membership Dues & Club Treasury")}
                 </Typography>
 
-                {/* Right Slot: Right-Aligned Executive Oversight Chip or Treasurer Action */}
+                {/* Right Slot: Executive Oversight Chip or Treasurer Action */}
                 <Box
                     sx={{
                         minWidth: { sm: 200 },

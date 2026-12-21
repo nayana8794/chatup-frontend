@@ -169,6 +169,7 @@ export const EventProposals: React.FC<{ onBack: () => void }> = ({ onBack }) => 
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, px: { xs: 2, sm: 3 } }}>
             {/* Top Navigation Bar */}
             <Stack
+                useFlexGap
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
@@ -181,7 +182,13 @@ export const EventProposals: React.FC<{ onBack: () => void }> = ({ onBack }) => 
                     startIcon={<ArrowBackIcon />}
                     onClick={onBack}
                     variant="outlined"
-                    sx={{ fontWeight: 800, minHeight: 48, borderRadius: 3, px: 2.5 }}
+                    sx={{
+                        fontWeight: 800,
+                        minHeight: 48,
+                        borderRadius: 3,
+                        px: 2.5,
+                        display: { xs: "none", sm: "inline-flex" },
+                    }}
                 >
                     {t("back_to_dashboard", "Back to Dashboard")}
                 </Button>

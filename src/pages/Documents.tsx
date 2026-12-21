@@ -187,8 +187,9 @@ export const Documents: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2, sm: 3.5 }, px: { xs: 1.5, sm: 3 } }}>
-            {/* Top Header Bar: Center-Aligned Title matching Events & Voting */}
+            {/* Top Header Bar: Center-Aligned Title */}
             <Stack
+                useFlexGap
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
@@ -197,7 +198,7 @@ export const Documents: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     mb: 3,
                 }}
             >
-                <Box sx={{ minWidth: { sm: 200 } }}>
+                <Box sx={{ minWidth: { sm: 200 }, display: { xs: "none", sm: "block" } }}>
                     <Button
                         startIcon={<ArrowBackIcon />}
                         onClick={onBack}

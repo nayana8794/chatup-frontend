@@ -210,8 +210,9 @@ export const MembersManagement: React.FC<{ onBack: () => void }> = ({ onBack }) 
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2, sm: 3 } }}>
-            {/* Top Header Bar: 100% Centered matching Events, Voting, Dues */}
+            {/* Top Header Bar: Centered on Desktop */}
             <Stack
+                useFlexGap
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
@@ -220,7 +221,7 @@ export const MembersManagement: React.FC<{ onBack: () => void }> = ({ onBack }) 
                     mb: 3,
                 }}
             >
-                <Box sx={{ minWidth: { sm: 200 } }}>
+                <Box sx={{ minWidth: { sm: 200 }, display: { xs: "none", sm: "block" } }}>
                     <Button
                         startIcon={<ArrowBackIcon />}
                         onClick={onBack}

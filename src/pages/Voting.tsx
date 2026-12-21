@@ -187,8 +187,9 @@ export const Voting: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2, sm: 3 } }}>
-            {/* Unified Responsive Header: Exact layout as Events screen (Image 2) */}
+            {/* Unified Responsive Header */}
             <Stack
+                useFlexGap
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
@@ -211,6 +212,7 @@ export const Voting: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         borderColor: "rgba(0, 47, 108, 0.35)",
                         color: "primary.main",
                         width: { xs: "100%", sm: "auto" },
+                        display: { xs: "none", sm: "inline-flex" },
                     }}
                 >
                     {t("back_to_dashboard", "Back to Dashboard")}
@@ -257,7 +259,7 @@ export const Voting: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                 )}
             </Stack>
 
-            {/* Clean Underline Tabs matching Events Screen (Image 2) */}
+            {/* Clean Underline Tabs */}
             <Box sx={{ borderBottom: 2, borderColor: "divider", mb: 3.5 }}>
                 <Tabs
                     value={tabIndex}

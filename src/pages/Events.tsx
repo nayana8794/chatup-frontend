@@ -458,6 +458,7 @@ export const Events: React.FC<{
         <Container maxWidth="xl" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 1.5, sm: 3 } }}>
             {/* Header Bar */}
             <Stack
+                useFlexGap
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}
                 sx={{
@@ -470,7 +471,11 @@ export const Events: React.FC<{
                     startIcon={<ArrowBackIcon />}
                     onClick={onBack}
                     variant="outlined"
-                    sx={{ fontWeight: "bold", minHeight: 48 }}
+                    sx={{
+                        fontWeight: "bold",
+                        minHeight: 48,
+                        display: { xs: "none", sm: "inline-flex" },
+                    }}
                 >
                     {t("back_to_dashboard")}
                 </Button>
