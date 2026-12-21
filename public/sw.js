@@ -9,11 +9,11 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("push", (event) => {
     let data = {
-        title: "ChatUp Notification",
-        body: "You have a new update in ChatUp.",
+        title: "HeimoDESK Notification",
+        body: "You have a new update in HeimoDESK.",
         url: "/",
         badge_count: 1,
-        tag: `chatup-${Date.now()}`,
+        tag: `heimodesk-${Date.now()}`,
         custom_data: {},
     };
 
