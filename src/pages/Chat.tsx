@@ -457,15 +457,26 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const currentUserIdStr = String(user?.user_id || "").toLowerCase();
 
     return (
-        <Container maxWidth="xl" sx={{ py: { xs: 1.5, sm: 3 }, px: { xs: 1, sm: 3 } }}>
+        <Container
+            maxWidth="xl"
+            sx={{
+                py: { xs: 1, sm: 3 },
+                px: { xs: 1, sm: 3 },
+                flex: { xs: 1, sm: "none" },
+                display: { xs: "flex", sm: "block" },
+                flexDirection: "column",
+                minHeight: { xs: 0, sm: "auto" },
+            }}
+        >
             {/* Header Bar */}
             <Stack
                 direction={{ xs: "column", sm: "row" }}
-                spacing={2}
+                spacing={{ xs: 1.2, sm: 2 }}
                 sx={{
                     justifyContent: "space-between",
                     alignItems: { xs: "stretch", sm: "center" },
-                    mb: 2.5,
+                    mb: { xs: 1.5, sm: 2.5 },
+                    flexShrink: 0,
                 }}
             >
                 <Button
@@ -506,8 +517,10 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <Paper
                 elevation={4}
                 sx={{
-                    height: { xs: "calc(100vh - 170px)", sm: "78vh" },
-                    borderRadius: 4,
+                    flex: { xs: 1, sm: "none" },
+                    minHeight: { xs: 0, sm: "auto" },
+                    height: { xs: "auto", sm: "78vh" },
+                    borderRadius: { xs: 3, sm: 4 },
                     overflow: "hidden",
                     display: "flex",
                     border: "1px solid",
@@ -523,10 +536,11 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             borderColor: "divider",
                             display: "flex",
                             flexDirection: "column",
+                            minHeight: 0,
                             bgcolor: "background.paper",
                         }}
                     >
-                        <Box sx={{ p: 2, bgcolor: "grey.100" }}>
+                        <Box sx={{ p: 2, bgcolor: "grey.100", flexShrink: 0 }}>
                             <Typography variant="subtitle1" sx={{ fontWeight: 900, color: "primary.main", display: "flex", alignItems: "center", gap: 1 }}>
                                 <ChatUpLogo size={26} useClubCrest /> Channels & Chats
                             </Typography>
@@ -611,6 +625,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                             flexDirection: "column",
                             bgcolor: theme.palette.mode === "dark" ? "#121212" : "#F8FAFC",
                             minWidth: 0,
+                            minHeight: 0,
                         }}
                     >
                         {/* Conversation Header */}
@@ -624,6 +639,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 display: "flex",
                                 alignItems: "center",
                                 gap: 1.5,
+                                flexShrink: 0,
                             }}
                         >
                             {isMobile && (
@@ -651,6 +667,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         <Box
                             sx={{
                                 flex: 1,
+                                minHeight: 0,
                                 p: { xs: 1.5, sm: 3 },
                                 overflowY: "auto",
                                 display: "flex",
@@ -1081,6 +1098,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                     display: "flex",
                                     alignItems: "center",
                                     justifyContent: "space-between",
+                                    flexShrink: 0,
                                 }}
                             >
                                 <Box sx={{ borderLeft: "4px solid", borderLeftColor: "primary.main", pl: 1.5, minWidth: 0 }}>
@@ -1109,6 +1127,7 @@ export const Chat: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                                 display: "flex",
                                 gap: 1.5,
                                 alignItems: "center",
+                                flexShrink: 0,
                             }}
                         >
                             <TextField

@@ -177,6 +177,12 @@ export const Dashboard: React.FC = () => {
     const [clubs, setClubs] = useState<ClubStats[]>([]);
     const [unpaidDuesCount, setUnpaidDuesCount] = useState(0);
 
+    const showMobileBottomNav = isMobile && !isSuperAdmin && currentView !== "calling";
+
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [currentView]);
+
     const checkActiveCall = useCallback(async () => {
         if (isSuperAdmin) return;
         try {
@@ -316,92 +322,7 @@ export const Dashboard: React.FC = () => {
     const activeClubs = clubs.filter((c) => c.is_active).length;
     const totalPlatformUsers = clubs.reduce((acc, c) => acc + (c.member_count || 0), 0);
 
-    const renderSubPageWrapper = (component: React.ReactNode) => (
-        <Box
-            sx={{
-                minHeight: "100vh",
-                bgcolor: "background.default",
-                color: "text.primary",
-                pt: "max(12px, env(safe-area-inset-top, 0px))",
-                pb: isMobile ? "calc(72px + env(safe-area-inset-bottom, 0px))" : 4,
-            }}
-        >
-            {component}
-        </Box>
-    );
-
-    if (currentView === "members") {
-        return renderSubPageWrapper(<MembersManagement onBack={() => setCurrentView("dashboard")} />);
-    }
-
-    if (currentView === "admin") {
-        return renderSubPageWrapper(
-            <SuperAdminConsole
-                onBack={() => {
-                    setPrefillInquiry(null);
-                    setCurrentView("dashboard");
-                }}
-                initialTab={adminInitialTab}
-                prefillInquiry={prefillInquiry}
-            />
-        );
-    }
-
-    if (currentView === "inquiries") {
-        return renderSubPageWrapper(
-            <PilotInquiriesView
-                onBack={() => setCurrentView("dashboard")}
-                onOnboardInquiry={(inquiry) => {
-                    setPrefillInquiry(inquiry);
-                    setAdminInitialTab(1);
-                    setCurrentView("admin");
-                }}
-            />
-        );
-    }
-
-    if (currentView === "mom") {
-        return renderSubPageWrapper(<MeetingMinutes onBack={() => setCurrentView("dashboard")} />);
-    }
-
-    if (currentView === "chat") {
-        return renderSubPageWrapper(<Chat onBack={() => setCurrentView("dashboard")} />);
-    }
-
-    if (currentView === "events") {
-        return renderSubPageWrapper(
-            <Events
-                onBack={() => setCurrentView("dashboard")}
-                onJoinVideoRoom={(roomId, isInitiator) => {
-                    setCallingRoomId(roomId);
-                    setCallingType("video");
-                    setCallingIsInitiator(Boolean(isInitiator));
-                    setCurrentView("calling");
-                }}
-            />
-        );
-    }
-
-    if (currentView === "proposals") {
-        return renderSubPageWrapper(<EventProposals onBack={() => setCurrentView("dashboard")} />);
-    }
-
-    if (currentView === "dues") {
-        return renderSubPageWrapper(<MembershipDues onBack={() => setCurrentView("dashboard")} />);
-    }
-
-    if (currentView === "voting") {
-        return renderSubPageWrapper(<Voting onBack={() => setCurrentView("dashboard")} />);
-    }
-
-    if (currentView === "documents") {
-        return renderSubPageWrapper(<Documents onBack={() => setCurrentView("dashboard")} />);
-    }
-
-    if (currentView === "bookkeeping") {
-        return renderSubPageWrapper(<Bookkeeping onBack={() => setCurrentView("dashboard")} />);
-    }
-
+    // Keep active video/audio call view 100% full-screen (no bottom navigation bar)
     if (currentView === "calling") {
         return (
             <Calling
@@ -417,6 +338,44 @@ export const Dashboard: React.FC = () => {
             />
         );
     }
+
+    const renderSubPageWrapper = (component: React.ReactNode, isFullHeightFlex = false) => {
+        if (isFullHeightFlex && showMobileBottomNav) {
+            return (
+                <Box
+                    sx={{
+                        height: "100dvh",
+                        display: "flex",
+                        flexDirection: "column",
+                        overflow: "hidden",
+                        boxSizing: "border-box",
+                        bgcolor: "background.default",
+                        color: "text.primary",
+                        pt: "max(12px, env(safe-area-inset-top, 0px))",
+                        pb: "calc(65px + max(10px, env(safe-area-inset-bottom, 0px)))",
+                    }}
+                >
+                    {component}
+                </Box>
+            );
+        }
+
+        return (
+            <Box
+                sx={{
+                    minHeight: "100vh",
+                    bgcolor: "background.default",
+                    color: "text.primary",
+                    pt: "max(12px, env(safe-area-inset-top, 0px))",
+                    pb: showMobileBottomNav
+                        ? "calc(82px + max(10px, env(safe-area-inset-bottom, 0px)))"
+                        : 4,
+                }}
+            >
+                {component}
+            </Box>
+        );
+    };
 
     const clubModules = [
         {
@@ -520,808 +479,901 @@ export const Dashboard: React.FC = () => {
         },
     ];
 
-    return (
-        <Box
-            sx={{
-                minHeight: "100vh",
-                bgcolor: "background.default",
-                overflowX: "hidden",
-                pb: isMobile ? "calc(70px + env(safe-area-inset-bottom, 0px))" : 5,
-            }}
-        >
-            {/* Top App Bar */}
-            <AppBar
-                position="sticky"
-                elevation={3}
+    const renderActiveView = () => {
+        if (currentView === "members") {
+            return renderSubPageWrapper(<MembersManagement onBack={() => setCurrentView("dashboard")} />);
+        }
+
+        if (currentView === "admin") {
+            return renderSubPageWrapper(
+                <SuperAdminConsole
+                    onBack={() => {
+                        setPrefillInquiry(null);
+                        setCurrentView("dashboard");
+                    }}
+                    initialTab={adminInitialTab}
+                    prefillInquiry={prefillInquiry}
+                />
+            );
+        }
+
+        if (currentView === "inquiries") {
+            return renderSubPageWrapper(
+                <PilotInquiriesView
+                    onBack={() => setCurrentView("dashboard")}
+                    onOnboardInquiry={(inquiry) => {
+                        setPrefillInquiry(inquiry);
+                        setAdminInitialTab(1);
+                        setCurrentView("admin");
+                    }}
+                />
+            );
+        }
+
+        if (currentView === "mom") {
+            return renderSubPageWrapper(<MeetingMinutes onBack={() => setCurrentView("dashboard")} />);
+        }
+
+        if (currentView === "chat") {
+            return renderSubPageWrapper(<Chat onBack={() => setCurrentView("dashboard")} />, true);
+        }
+
+        if (currentView === "events") {
+            return renderSubPageWrapper(
+                <Events
+                    onBack={() => setCurrentView("dashboard")}
+                    onJoinVideoRoom={(roomId, isInitiator) => {
+                        setCallingRoomId(roomId);
+                        setCallingType("video");
+                        setCallingIsInitiator(Boolean(isInitiator));
+                        setCurrentView("calling");
+                    }}
+                />
+            );
+        }
+
+        if (currentView === "proposals") {
+            return renderSubPageWrapper(<EventProposals onBack={() => setCurrentView("dashboard")} />);
+        }
+
+        if (currentView === "dues") {
+            return renderSubPageWrapper(<MembershipDues onBack={() => setCurrentView("dashboard")} />);
+        }
+
+        if (currentView === "voting") {
+            return renderSubPageWrapper(<Voting onBack={() => setCurrentView("dashboard")} />);
+        }
+
+        if (currentView === "documents") {
+            return renderSubPageWrapper(<Documents onBack={() => setCurrentView("dashboard")} />);
+        }
+
+        if (currentView === "bookkeeping") {
+            return renderSubPageWrapper(<Bookkeeping onBack={() => setCurrentView("dashboard")} />);
+        }
+
+        return (
+            <Box
                 sx={{
-                    top: 0,
-                    zIndex: 1200,
-                    bgcolor: mode === "light" ? "primary.main" : "#1E1E1E",
-                    pt: "max(10px, env(safe-area-inset-top, 0px))",
+                    minHeight: "100vh",
+                    bgcolor: "background.default",
+                    overflowX: "hidden",
+                    pb: showMobileBottomNav
+                        ? "calc(78px + max(10px, env(safe-area-inset-bottom, 0px)))"
+                        : 5,
                 }}
             >
-                <Toolbar
+                {/* Top App Bar */}
+                <AppBar
+                    position="sticky"
+                    elevation={3}
                     sx={{
-                        justifyContent: "space-between",
-                        px: { xs: 1.5, sm: 2.5 },
-                        minHeight: { xs: 58, sm: 64 },
-                        gap: 1,
+                        top: 0,
+                        zIndex: 1200,
+                        bgcolor: mode === "light" ? "primary.main" : "#1E1E1E",
+                        pt: "max(10px, env(safe-area-inset-top, 0px))",
                     }}
                 >
-                    <Typography
-                        variant="h6"
+                    <Toolbar
                         sx={{
-                            fontWeight: 900,
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 0.8,
-                            fontSize: { xs: "1.05rem", sm: "1.35rem" },
-                            letterSpacing: 0.3,
-                            color: "white",
+                            justifyContent: "space-between",
+                            px: { xs: 1.5, sm: 2.5 },
+                            minHeight: { xs: 58, sm: 64 },
+                            gap: 1,
                         }}
                     >
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
-                            <ChatUpLogo size={32} useClubCrest={!isSuperAdmin} />
-                            <ChatUpTitle color="white" />
-                            <ChatUpVersionBadge version="v1.4.0" />
-                        </Box>
-                        {isSuperAdmin && (
-                            <Chip
-                                label="Admin"
-                                size="small"
-                                sx={{ ml: 0.2, bgcolor: "#F2A900", color: "#000", fontWeight: 900, height: 20, fontSize: "0.7rem" }}
-                            />
-                        )}
-                    </Typography>
-
-                    <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center", flexShrink: 0 }}>
-                        <Select
-                            size="small"
-                            value={i18n.language}
-                            onChange={(e) => {
-                                const lang = e.target.value;
-                                i18n.changeLanguage(lang);
-                                localStorage.setItem("chatup_lang", lang);
-                            }}
-                            sx={{
-                                bgcolor: "background.paper",
-                                borderRadius: 2,
-                                fontSize: "0.82rem",
-                                "& .MuiSelect-select": { py: 0.4, px: 0.8 },
-                            }}
-                        >
-                            <MenuItem value="en">EN</MenuItem>
-                            <MenuItem value="fi">FI</MenuItem>
-                            <MenuItem value="sv">SV</MenuItem>
-                            <MenuItem value="de">DE</MenuItem>
-                        </Select>
-
-                        <Tooltip title={mode === "dark" ? t("light_mode") : t("dark_mode")}>
-                            <IconButton
-                                onClick={toggleColorMode}
-                                color="inherit"
-                                size="small"
-                                sx={{
-                                    bgcolor: "rgba(255,255,255,0.12)",
-                                    "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
-                                    p: 0.7,
-                                }}
-                            >
-                                {mode === "dark" ? <Brightness7Icon fontSize="small" /> : <Brightness4Icon fontSize="small" />}
-                            </IconButton>
-                        </Tooltip>
-
-                        <Button
-                            variant="contained"
-                            color="error"
-                            onClick={handleLogout}
-                            startIcon={<LogoutIcon />}
+                        <Typography
+                            variant="h6"
                             sx={{
                                 fontWeight: 900,
-                                borderRadius: 2.5,
-                                height: 34,
-                                minWidth: { xs: 40, sm: "auto" },
-                                px: { xs: 1, sm: 2 },
-                                fontSize: "0.85rem",
-                                "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.8 } },
-                            }}
-                        >
-                            <Box sx={{ display: { xs: "none", sm: "inline" } }}>{t("logout")}</Box>
-                        </Button>
-                    </Stack>
-                </Toolbar>
-            </AppBar>
-
-            {/* Main Container */}
-            <Container maxWidth="lg" sx={{ mt: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
-                {/* Welcome Profile Banner */}
-                <Paper
-                    elevation={2}
-                    sx={{
-                        p: { xs: 2.2, sm: 3 },
-                        mb: 2.5,
-                        borderRadius: 3.5,
-                        bgcolor: "background.paper",
-                        overflow: "hidden",
-                    }}
-                >
-                    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.8 }}>
-                        <Box sx={{ maxWidth: "100%" }}>
-                            <Typography variant="h5" sx={{ fontWeight: 800, fontSize: { xs: "1.25rem", sm: "1.75rem" } }}>
-                                {t("welcome")}, {user?.full_name}!
-                            </Typography>
-                            <Box sx={{ mt: 1, display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-                                <Typography variant="body2" color="text.secondary">
-                                    {t("role")}:
-                                </Typography>
-                                <Chip
-                                    label={isSuperAdmin ? t("platform_owner") : user?.role}
-                                    color={isSuperAdmin ? "warning" : "primary"}
-                                    size="small"
-                                    sx={{
-                                        fontWeight: "bold",
-                                        fontSize: "0.8rem",
-                                        maxWidth: "100%",
-                                        height: "auto",
-                                        py: 0.4,
-                                        "& .MuiChip-label": { whiteSpace: "normal" },
-                                    }}
-                                />
-                            </Box>
-                        </Box>
-
-                        <Box
-                            sx={{
                                 display: "flex",
-                                flexWrap: "wrap",
-                                gap: 1.2,
                                 alignItems: "center",
-                                width: { xs: "100%", sm: "auto" },
+                                gap: 0.8,
+                                fontSize: { xs: "1.05rem", sm: "1.35rem" },
+                                letterSpacing: 0.3,
+                                color: "white",
                             }}
                         >
-                            {!isSuperAdmin && (
-                                <Button
-                                    variant="contained"
-                                    startIcon={<CardMembershipIcon />}
-                                    onClick={() => setOpenCardModal(true)}
-                                    sx={{
-                                        bgcolor: "#F2A900",
-                                        color: "#002F6C",
-                                        fontWeight: 900,
-                                        borderRadius: 2.5,
-                                        px: 2,
-                                        py: 0.9,
-                                        textTransform: "none",
-                                        boxShadow: "0 4px 12px rgba(242, 169, 0, 0.35)",
-                                        "&:hover": { bgcolor: "#d99800" },
-                                    }}
-                                >
-                                    {t("digital_card_btn", "Digital ID Card")}
-                                </Button>
-                            )}
-
-                            {!isSuperAdmin && isPresident && (
-                                <Button
-                                    variant="outlined"
-                                    startIcon={<PaletteIcon />}
-                                    onClick={() => setOpenBrandingModal(true)}
-                                    sx={{
-                                        fontWeight: 800,
-                                        borderRadius: 2.5,
-                                        px: 2,
-                                        py: 0.9,
-                                        textTransform: "none",
-                                        borderColor: "primary.main",
-                                    }}
-                                >
-                                    {t("club_branding", "Club Branding")}
-                                </Button>
-                            )}
-
-                            {!isSuperAdmin && hasFinancialManagement && (
-                                <Button
-                                    variant="outlined"
-                                    color="secondary"
-                                    startIcon={<WorkspacePremiumIcon />}
-                                    onClick={() => setOpenSubModal(true)}
-                                    sx={{
-                                        fontWeight: 800,
-                                        borderRadius: 2.5,
-                                        px: 2,
-                                        py: 0.9,
-                                        textTransform: "none",
-                                    }}
-                                >
-                                    {t("my_club_license_short", "SaaS License")}
-                                </Button>
-                            )}
-
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
+                                <ChatUpLogo size={32} useClubCrest={!isSuperAdmin} />
+                                <ChatUpTitle color="white" />
+                                <ChatUpVersionBadge version="v1.4.0" />
+                            </Box>
                             {isSuperAdmin && (
                                 <Chip
-                                    icon={<CloudDoneIcon sx={{ color: "success.main !important", flexShrink: 0 }} />}
-                                    label={t("eu_cloud_info")}
-                                    variant="outlined"
-                                    sx={{
-                                        fontWeight: 700,
-                                        borderRadius: 2,
-                                        maxWidth: "100%",
-                                        height: "auto",
-                                        py: 0.6,
-                                        "& .MuiChip-label": {
-                                            whiteSpace: "normal",
-                                            overflowWrap: "break-word",
-                                        },
-                                    }}
+                                    label="Admin"
+                                    size="small"
+                                    sx={{ ml: 0.2, bgcolor: "#F2A900", color: "#000", fontWeight: 900, height: 20, fontSize: "0.7rem" }}
                                 />
                             )}
-                        </Box>
-                    </Box>
-                </Paper>
+                        </Typography>
 
-                {/* ================= ONGOING CALL RADAR INDICATOR ================= */}
-                {activeCall?.is_active && !isSuperAdmin && (
-                    <Box sx={{ mb: 3 }}>
-                        <Card
-                            elevation={6}
-                            sx={{
-                                borderRadius: 4,
-                                background:
-                                    mode === "dark"
-                                        ? "linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 78, 59, 0.35) 100%)"
-                                        : "linear-gradient(135deg, #002F6C 0%, #001f4d 100%)",
-                                border: "2px solid #10B981",
-                                boxShadow: "0 14px 32px rgba(16, 185, 129, 0.28)",
-                                color: "white",
-                                position: "relative",
-                                overflow: "hidden",
-                            }}
-                        >
-                            <CardActionArea onClick={handleJoinLiveCall} sx={{ p: { xs: 2.2, sm: 3 } }}>
-                                <Box
+                        <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} sx={{ alignItems: "center", flexShrink: 0 }}>
+                            <Select
+                                size="small"
+                                value={i18n.language}
+                                onChange={(e) => {
+                                    const lang = e.target.value;
+                                    i18n.changeLanguage(lang);
+                                    localStorage.setItem("chatup_lang", lang);
+                                }}
+                                sx={{
+                                    bgcolor: "background.paper",
+                                    borderRadius: 2,
+                                    fontSize: "0.82rem",
+                                    "& .MuiSelect-select": { py: 0.4, px: 0.8 },
+                                }}
+                            >
+                                <MenuItem value="en">EN</MenuItem>
+                                <MenuItem value="fi">FI</MenuItem>
+                                <MenuItem value="sv">SV</MenuItem>
+                                <MenuItem value="de">DE</MenuItem>
+                            </Select>
+
+                            <Tooltip title={mode === "dark" ? t("light_mode") : t("dark_mode")}>
+                                <IconButton
+                                    onClick={toggleColorMode}
+                                    color="inherit"
+                                    size="small"
                                     sx={{
-                                        display: "flex",
-                                        justifyContent: "space-between",
-                                        alignItems: "center",
-                                        flexWrap: "wrap",
-                                        gap: 2,
+                                        bgcolor: "rgba(255,255,255,0.12)",
+                                        "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
+                                        p: 0.7,
                                     }}
                                 >
-                                    <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                                        <Box
-                                            sx={{
-                                                position: "relative",
-                                                display: "flex",
-                                                alignItems: "center",
-                                                justifyContent: "center",
-                                                width: { xs: 54, sm: 62 },
-                                                height: { xs: 54, sm: 62 },
-                                                borderRadius: "50%",
-                                                bgcolor: "#10B981",
-                                                color: "white",
-                                                animation: "radarPulse 2s infinite",
-                                                "@keyframes radarPulse": {
-                                                    "0%": { boxShadow: "0 0 0 0 rgba(16, 185, 129, 0.8)" },
-                                                    "70%": { boxShadow: "0 0 0 16px rgba(16, 185, 129, 0)" },
-                                                    "100%": { boxShadow: "0 0 0 0 rgba(16, 185, 129, 0)" },
-                                                },
-                                            }}
-                                        >
-                                            <VideoCallIcon sx={{ fontSize: { xs: 32, sm: 36 } }} />
-                                        </Box>
+                                    {mode === "dark" ? <Brightness7Icon fontSize="small" /> : <Brightness4Icon fontSize="small" />}
+                                </IconButton>
+                            </Tooltip>
 
-                                        <Box>
-                                            <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
-                                                <Chip
-                                                    label={t("live_meeting_badge", "LIVE NOW")}
-                                                    size="small"
-                                                    sx={{
-                                                        bgcolor: "#10B981",
-                                                        color: "white",
-                                                        fontWeight: 900,
-                                                        fontSize: "0.72rem",
-                                                        height: 22,
-                                                        letterSpacing: 1,
-                                                    }}
-                                                />
-                                                <Typography variant="caption" sx={{ color: "#F2A900", fontWeight: 800 }}>
-                                                    • {t("club_meeting_active", "Virtual Club Meeting in Progress")}
-                                                </Typography>
-                                            </Stack>
+                            <Button
+                                variant="contained"
+                                color="error"
+                                onClick={handleLogout}
+                                startIcon={<LogoutIcon />}
+                                sx={{
+                                    fontWeight: 900,
+                                    borderRadius: 2.5,
+                                    height: 34,
+                                    minWidth: { xs: 40, sm: "auto" },
+                                    px: { xs: 1, sm: 2 },
+                                    fontSize: "0.85rem",
+                                    "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.8 } },
+                                }}
+                            >
+                                <Box sx={{ display: { xs: "none", sm: "inline" } }}>{t("logout")}</Box>
+                            </Button>
+                        </Stack>
+                    </Toolbar>
+                </AppBar>
 
-                                            <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>
-                                                {activeCall.meeting_title
-                                                    ? activeCall.meeting_title
-                                                    : activeCall.caller_name
-                                                        ? `${activeCall.caller_name}'s Meeting Room`
-                                                        : "Club Virtual Conference Hall"}
-                                            </Typography>
-                                            <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.8)", fontWeight: 600 }}>
-                                                {t("click_to_join", "Tap to join your fellow Lions in the live video Call")}
-                                            </Typography>
-                                        </Box>
-                                    </Box>
+                {/* Main Container */}
+                <Container maxWidth="lg" sx={{ mt: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 } }}>
+                    {/* Welcome Profile Banner */}
+                    <Paper
+                        elevation={2}
+                        sx={{
+                            p: { xs: 2.2, sm: 3 },
+                            mb: 2.5,
+                            borderRadius: 3.5,
+                            bgcolor: "background.paper",
+                            overflow: "hidden",
+                        }}
+                    >
+                        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.8 }}>
+                            <Box sx={{ maxWidth: "100%" }}>
+                                <Typography variant="h5" sx={{ fontWeight: 800, fontSize: { xs: "1.25rem", sm: "1.75rem" } }}>
+                                    {t("welcome")}, {user?.full_name}!
+                                </Typography>
+                                <Box sx={{ mt: 1, display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+                                    <Typography variant="body2" color="text.secondary">
+                                        {t("role")}:
+                                    </Typography>
+                                    <Chip
+                                        label={isSuperAdmin ? t("platform_owner") : user?.role}
+                                        color={isSuperAdmin ? "warning" : "primary"}
+                                        size="small"
+                                        sx={{
+                                            fontWeight: "bold",
+                                            fontSize: "0.8rem",
+                                            maxWidth: "100%",
+                                            height: "auto",
+                                            py: 0.4,
+                                            "& .MuiChip-label": { whiteSpace: "normal" },
+                                        }}
+                                    />
+                                </Box>
+                            </Box>
 
+                            <Box
+                                sx={{
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: 1.2,
+                                    alignItems: "center",
+                                    width: { xs: "100%", sm: "auto" },
+                                }}
+                            >
+                                {!isSuperAdmin && (
                                     <Button
                                         variant="contained"
-                                        startIcon={<VideoCallIcon />}
+                                        startIcon={<CardMembershipIcon />}
+                                        onClick={() => setOpenCardModal(true)}
                                         sx={{
-                                            bgcolor: "#10B981",
-                                            color: "white",
+                                            bgcolor: "#F2A900",
+                                            color: "#002F6C",
                                             fontWeight: 900,
-                                            borderRadius: 3,
-                                            px: 3,
-                                            py: 1.2,
-                                            fontSize: "0.95rem",
+                                            borderRadius: 2.5,
+                                            px: 2,
+                                            py: 0.9,
                                             textTransform: "none",
-                                            boxShadow: "0 4px 14px rgba(16, 185, 129, 0.45)",
-                                            "&:hover": { bgcolor: "#059669" },
+                                            boxShadow: "0 4px 12px rgba(242, 169, 0, 0.35)",
+                                            "&:hover": { bgcolor: "#d99800" },
                                         }}
                                     >
-                                        {t("join_live_room", "Join Live Room")}
+                                        {t("digital_card_btn", "Digital ID Card")}
                                     </Button>
-                                </Box>
-                            </CardActionArea>
-                        </Card>
-                    </Box>
-                )}
+                                )}
 
-                {isSuperAdmin ? (
-                    <Box>
-                        {/* Super Admin KPI Cards */}
-                        <Box
-                            sx={{
-                                display: "grid",
-                                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
-                                gap: 2.5,
-                                mb: 4,
-                            }}
-                        >
-                            <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #002F6C" }}>
-                                <CardContent sx={{ p: 2.5 }}>
-                                    <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
-                                        {t("total_clubs")}
-                                    </Typography>
-                                    <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "primary.main" }}>
-                                        {totalClubs}
-                                    </Typography>
-                                    <Typography variant="caption" sx={{ color: "success.main", fontWeight: 700 }}>
-                                        {t("active_clubs_count").replace("{count}", String(activeClubs))}
-                                    </Typography>
-                                </CardContent>
-                            </Card>
-
-                            <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #2E7D32" }}>
-                                <CardContent sx={{ p: 2.5 }}>
-                                    <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
-                                        {t("platform_members")}
-                                    </Typography>
-                                    <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "success.main" }}>
-                                        {totalPlatformUsers}
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary">
-                                        {t("nordics_text")}
-                                    </Typography>
-                                </CardContent>
-                            </Card>
-
-                            <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #C2185B" }}>
-                                <CardContent sx={{ p: 2.5 }}>
-                                    <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
-                                        {t("saas_subscriptions")}
-                                    </Typography>
-                                    <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "#C2185B" }}>
-                                        100%
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary">
-                                        {t("good_standing")}
-                                    </Typography>
-                                </CardContent>
-                            </Card>
-
-                            <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #E65100" }}>
-                                <CardContent sx={{ p: 2.5 }}>
-                                    <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
-                                        {t("system_engine")}
-                                    </Typography>
-                                    <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "#E65100" }}>
-                                        {t("healthy_status")}
-                                    </Typography>
-                                    <Typography variant="caption" sx={{ color: "success.main", fontWeight: 700 }}>
-                                        {t("websockets_synced")}
-                                    </Typography>
-                                </CardContent>
-                            </Card>
-                        </Box>
-
-                        {/* Super Admin Action Cards (3-Card Symmetrical Bento Grid with Pilot Inquiries) */}
-                        <Box
-                            sx={{
-                                display: "grid",
-                                gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
-                                gap: 3,
-                                mb: 4,
-                            }}
-                        >
-                            <Card
-                                elevation={3}
-                                sx={{
-                                    borderRadius: 4,
-                                    bgcolor: mode === "dark" ? "#1E1E1E" : "#F4F7FB",
-                                    border: "1px solid",
-                                    borderColor: "divider",
-                                    transition: "transform 0.2s, box-shadow 0.2s",
-                                    "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
-                                }}
-                            >
-                                <CardActionArea
-                                    onClick={() => {
-                                        setAdminInitialTab(0);
-                                        setCurrentView("admin");
-                                    }}
-                                    sx={{ p: 3.5, height: "100%" }}
-                                >
-                                    <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
-                                        <AdminPanelSettingsIcon sx={{ fontSize: 56, color: "#C2185B" }} />
-                                        <Box>
-                                            <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                                                {t("super_admin_console_heading")}
-                                            </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                                                {t("saas_management_tools")}
-                                            </Typography>
-                                        </Box>
-                                    </Box>
-                                </CardActionArea>
-                            </Card>
-
-                            <Card
-                                elevation={3}
-                                sx={{
-                                    borderRadius: 4,
-                                    bgcolor: mode === "dark" ? "#1E1E1E" : "#F4F7FB",
-                                    border: "1px solid",
-                                    borderColor: "divider",
-                                    transition: "transform 0.2s, box-shadow 0.2s",
-                                    "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
-                                }}
-                            >
-                                <CardActionArea
-                                    onClick={() => {
-                                        setAdminInitialTab(1);
-                                        setCurrentView("admin");
-                                    }}
-                                    sx={{ p: 3.5, height: "100%" }}
-                                >
-                                    <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
-                                        <BusinessIcon sx={{ fontSize: 56, color: "primary.main" }} />
-                                        <Box>
-                                            <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                                                {t("register_onboard_club")}
-                                            </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                                                {t("register_club_desc")}
-                                            </Typography>
-                                        </Box>
-                                    </Box>
-                                </CardActionArea>
-                            </Card>
-
-                            <Card
-                                elevation={3}
-                                sx={{
-                                    borderRadius: 4,
-                                    bgcolor: mode === "dark" ? "#1E1E1E" : "#F4F7FB",
-                                    border: newPilotInquiriesCount > 0 ? "2px solid #F2A900" : "1px solid",
-                                    borderColor: newPilotInquiriesCount > 0 ? "#F2A900" : "divider",
-                                    transition: "transform 0.2s, box-shadow 0.2s",
-                                    "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
-                                }}
-                            >
-                                <CardActionArea
-                                    onClick={() => setCurrentView("inquiries")}
-                                    sx={{ p: 3.5, height: "100%" }}
-                                >
-                                    <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
-                                        <Badge badgeContent={newPilotInquiriesCount} color="warning">
-                                            <MarkEmailUnreadIcon sx={{ fontSize: 56, color: "#F2A900" }} />
-                                        </Badge>
-                                        <Box>
-                                            <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                                                {t("tab_pilot_inquiries", "Pilot Inquiries")}
-                                            </Typography>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                                                {newPilotInquiriesCount > 0
-                                                    ? `${newPilotInquiriesCount} ${t("status_new", "New")} • ${t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}`
-                                                    : t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}
-                                            </Typography>
-                                        </Box>
-                                    </Box>
-                                </CardActionArea>
-                            </Card>
-                        </Box>
-                    </Box>
-                ) : (
-                    /* ================= CLUB COMMUNITY MEMBER DASHBOARD ================= */
-                    <Box>
-                        {/* Active Secret Ballot Alert Banner */}
-                        {pendingPollsCount > 0 && (
-                            <Alert
-                                severity="info"
-                                icon={<HowToVoteIcon fontSize="large" sx={{ color: "#002F6C" }} />}
-                                action={
+                                {!isSuperAdmin && isPresident && (
                                     <Button
-                                        color="inherit"
-                                        size="small"
                                         variant="outlined"
-                                        onClick={() => setCurrentView("voting")}
-                                        sx={{ fontWeight: 900, bgcolor: "rgba(0, 47, 108, 0.1)" }}
+                                        startIcon={<PaletteIcon />}
+                                        onClick={() => setOpenBrandingModal(true)}
+                                        sx={{
+                                            fontWeight: 800,
+                                            borderRadius: 2.5,
+                                            px: 2,
+                                            py: 0.9,
+                                            textTransform: "none",
+                                            borderColor: "primary.main",
+                                        }}
                                     >
-                                        {t("btn_submit_ballot")}
+                                        {t("club_branding", "Club Branding")}
                                     </Button>
-                                }
-                                sx={{
-                                    mb: 2.5,
-                                    borderRadius: 3.5,
-                                    boxShadow: 2,
-                                    bgcolor: "rgba(0, 47, 108, 0.08)",
-                                    border: "1.5px solid rgba(0, 47, 108, 0.25)",
-                                    "& .MuiAlert-message": { fontSize: "1rem", fontWeight: 800, color: "#002F6C" },
-                                }}
-                            >
-                                🗳️ {t("pending_rsvp_alert").replace("{count}", String(pendingPollsCount))}
-                            </Alert>
-                        )}
+                                )}
 
-                        {/* Pending RSVP Alerts */}
-                        {pendingRsvpCount > 0 && (
-                            <Alert
-                                severity="warning"
-                                icon={<NotificationsActiveIcon fontSize="large" />}
-                                action={
+                                {!isSuperAdmin && hasFinancialManagement && (
                                     <Button
-                                        color="inherit"
-                                        size="small"
                                         variant="outlined"
-                                        onClick={() => setCurrentView("events")}
-                                        sx={{ fontWeight: 800 }}
+                                        color="secondary"
+                                        startIcon={<WorkspacePremiumIcon />}
+                                        onClick={() => setOpenSubModal(true)}
+                                        sx={{
+                                            fontWeight: 800,
+                                            borderRadius: 2.5,
+                                            px: 2,
+                                            py: 0.9,
+                                            textTransform: "none",
+                                        }}
                                     >
-                                        {t("view_all_events")}
+                                        {t("my_club_license_short", "SaaS License")}
                                     </Button>
-                                }
+                                )}
+
+                                {isSuperAdmin && (
+                                    <Chip
+                                        icon={<CloudDoneIcon sx={{ color: "success.main !important", flexShrink: 0 }} />}
+                                        label={t("eu_cloud_info")}
+                                        variant="outlined"
+                                        sx={{
+                                            fontWeight: 700,
+                                            borderRadius: 2,
+                                            maxWidth: "100%",
+                                            height: "auto",
+                                            py: 0.6,
+                                            "& .MuiChip-label": {
+                                                whiteSpace: "normal",
+                                                overflowWrap: "break-word",
+                                            },
+                                        }}
+                                    />
+                                )}
+                            </Box>
+                        </Box>
+                    </Paper>
+
+                    {/* ================= ONGOING CALL RADAR INDICATOR ================= */}
+                    {activeCall?.is_active && !isSuperAdmin && (
+                        <Box sx={{ mb: 3 }}>
+                            <Card
+                                elevation={6}
                                 sx={{
-                                    mb: 3,
-                                    borderRadius: 3,
-                                    boxShadow: 2,
-                                    "& .MuiAlert-message": { fontSize: "1.05rem", fontWeight: 700 },
+                                    borderRadius: 4,
+                                    background:
+                                        mode === "dark"
+                                            ? "linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(6, 78, 59, 0.35) 100%)"
+                                            : "linear-gradient(135deg, #002F6C 0%, #001f4d 100%)",
+                                    border: "2px solid #10B981",
+                                    boxShadow: "0 14px 32px rgba(16, 185, 129, 0.28)",
+                                    color: "white",
+                                    position: "relative",
+                                    overflow: "hidden",
                                 }}
                             >
-                                {t("pending_rsvp_alert").replace("{count}", String(pendingRsvpCount))}
-                            </Alert>
-                        )}
-
-                        {/* Pending Invitations Quick RSVP */}
-                        {pendingInvitations.length > 0 && (
-                            <Box sx={{ mb: 3 }}>
-                                <Typography variant="h6" sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1, mb: 1.5, color: "#E65100" }}>
-                                    🔔 {t("pending_invitations_title")}
-                                </Typography>
-                                <Stack spacing={1.5}>
-                                    {pendingInvitations.map((ev) => {
-                                        const evDate = parseEventDate(ev.start_time);
-                                        const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                                            ev.location
-                                        )}`;
-
-                                        return (
-                                            <Card
-                                                key={ev.id}
-                                                elevation={3}
+                                <CardActionArea onClick={handleJoinLiveCall} sx={{ p: { xs: 2.2, sm: 3 } }}>
+                                    <Box
+                                        sx={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "center",
+                                            flexWrap: "wrap",
+                                            gap: 2,
+                                        }}
+                                    >
+                                        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                                            <Box
                                                 sx={{
-                                                    borderRadius: 3,
-                                                    borderLeft: "6px solid #E65100",
-                                                    bgcolor: mode === "dark" ? "#1E1E1E" : "#FFF9F4",
+                                                    position: "relative",
+                                                    display: "flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    width: { xs: 54, sm: 62 },
+                                                    height: { xs: 54, sm: 62 },
+                                                    borderRadius: "50%",
+                                                    bgcolor: "#10B981",
+                                                    color: "white",
+                                                    animation: "radarPulse 2s infinite",
+                                                    "@keyframes radarPulse": {
+                                                        "0%": { boxShadow: "0 0 0 0 rgba(16, 185, 129, 0.8)" },
+                                                        "70%": { boxShadow: "0 0 0 16px rgba(16, 185, 129, 0)" },
+                                                        "100%": { boxShadow: "0 0 0 0 rgba(16, 185, 129, 0)" },
+                                                    },
                                                 }}
                                             >
-                                                <CardContent sx={{ p: 2 }}>
-                                                    <Box
+                                                <VideoCallIcon sx={{ fontSize: { xs: 32, sm: 36 } }} />
+                                            </Box>
+
+                                            <Box>
+                                                <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
+                                                    <Chip
+                                                        label={t("live_meeting_badge", "LIVE NOW")}
+                                                        size="small"
                                                         sx={{
-                                                            display: "flex",
-                                                            flexDirection: { xs: "column", sm: "row" },
-                                                            justifyContent: "space-between",
-                                                            alignItems: { xs: "stretch", sm: "center" },
-                                                            gap: 2,
+                                                            bgcolor: "#10B981",
+                                                            color: "white",
+                                                            fontWeight: 900,
+                                                            fontSize: "0.72rem",
+                                                            height: 22,
+                                                            letterSpacing: 1,
                                                         }}
-                                                    >
-                                                        <Box sx={{ flex: 1 }}>
-                                                            <Typography variant="h6" sx={{ fontWeight: 800, color: "text.primary" }}>
-                                                                {ev.title}
-                                                            </Typography>
-                                                            <Stack direction="row" spacing={2} sx={{ mt: 0.5, color: "text.secondary", flexWrap: "wrap", gap: 1 }}>
-                                                                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                                                                    <AccessTimeIcon fontSize="small" />
-                                                                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                                                                        {evDate.toLocaleDateString()} • {evDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                                                                    </Typography>
-                                                                </Box>
-                                                                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                                                                    <LocationOnIcon fontSize="small" color="error" />
-                                                                    <Typography variant="body2">{ev.location}</Typography>
-                                                                </Box>
-                                                                {ev.location && !ev.location.toLowerCase().includes("online") && (
-                                                                    <Button
-                                                                        size="small"
-                                                                        variant="text"
-                                                                        startIcon={<DirectionsIcon />}
-                                                                        href={googleMapsUrl}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                        sx={{ fontWeight: 800, textTransform: "none", p: 0 }}
-                                                                    >
-                                                                        {t("drive_directions")}
-                                                                    </Button>
-                                                                )}
+                                                    />
+                                                    <Typography variant="caption" sx={{ color: "#F2A900", fontWeight: 800 }}>
+                                                        • {t("club_meeting_active", "Virtual Club Meeting in Progress")}
+                                                    </Typography>
+                                                </Stack>
+
+                                                <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>
+                                                    {activeCall.meeting_title
+                                                        ? activeCall.meeting_title
+                                                        : activeCall.caller_name
+                                                            ? `${activeCall.caller_name}'s Meeting Room`
+                                                            : "Club Virtual Conference Hall"}
+                                                </Typography>
+                                                <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.8)", fontWeight: 600 }}>
+                                                    {t("click_to_join", "Tap to join your fellow Lions in the live video Call")}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+
+                                        <Button
+                                            variant="contained"
+                                            startIcon={<VideoCallIcon />}
+                                            sx={{
+                                                bgcolor: "#10B981",
+                                                color: "white",
+                                                fontWeight: 900,
+                                                borderRadius: 3,
+                                                px: 3,
+                                                py: 1.2,
+                                                fontSize: "0.95rem",
+                                                textTransform: "none",
+                                                boxShadow: "0 4px 14px rgba(16, 185, 129, 0.45)",
+                                                "&:hover": { bgcolor: "#059669" },
+                                            }}
+                                        >
+                                            {t("join_live_room", "Join Live Room")}
+                                        </Button>
+                                    </Box>
+                                </CardActionArea>
+                            </Card>
+                        </Box>
+                    )}
+
+                    {isSuperAdmin ? (
+                        <Box>
+                            {/* Super Admin KPI Cards */}
+                            <Box
+                                sx={{
+                                    display: "grid",
+                                    gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
+                                    gap: 2.5,
+                                    mb: 4,
+                                }}
+                            >
+                                <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #002F6C" }}>
+                                    <CardContent sx={{ p: 2.5 }}>
+                                        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                                            {t("total_clubs")}
+                                        </Typography>
+                                        <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "primary.main" }}>
+                                            {totalClubs}
+                                        </Typography>
+                                        <Typography variant="caption" sx={{ color: "success.main", fontWeight: 700 }}>
+                                            {t("active_clubs_count").replace("{count}", String(activeClubs))}
+                                        </Typography>
+                                    </CardContent>
+                                </Card>
+
+                                <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #2E7D32" }}>
+                                    <CardContent sx={{ p: 2.5 }}>
+                                        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                                            {t("platform_members")}
+                                        </Typography>
+                                        <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "success.main" }}>
+                                            {totalPlatformUsers}
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary">
+                                            {t("nordics_text")}
+                                        </Typography>
+                                    </CardContent>
+                                </Card>
+
+                                <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #C2185B" }}>
+                                    <CardContent sx={{ p: 2.5 }}>
+                                        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                                            {t("saas_subscriptions")}
+                                        </Typography>
+                                        <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "#C2185B" }}>
+                                            100%
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary">
+                                            {t("good_standing")}
+                                        </Typography>
+                                    </CardContent>
+                                </Card>
+
+                                <Card elevation={3} sx={{ borderRadius: 3, borderLeft: "5px solid #E65100" }}>
+                                    <CardContent sx={{ p: 2.5 }}>
+                                        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                                            {t("system_engine")}
+                                        </Typography>
+                                        <Typography variant="h4" sx={{ fontWeight: 900, my: 0.5, color: "#E65100" }}>
+                                            {t("healthy_status")}
+                                        </Typography>
+                                        <Typography variant="caption" sx={{ color: "success.main", fontWeight: 700 }}>
+                                            {t("websockets_synced")}
+                                        </Typography>
+                                    </CardContent>
+                                </Card>
+                            </Box>
+
+                            {/* Super Admin Action Cards (3-Card Symmetrical Bento Grid with Pilot Inquiries) */}
+                            <Box
+                                sx={{
+                                    display: "grid",
+                                    gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" },
+                                    gap: 3,
+                                    mb: 4,
+                                }}
+                            >
+                                <Card
+                                    elevation={3}
+                                    sx={{
+                                        borderRadius: 4,
+                                        bgcolor: mode === "dark" ? "#1E1E1E" : "#F4F7FB",
+                                        border: "1px solid",
+                                        borderColor: "divider",
+                                        transition: "transform 0.2s, box-shadow 0.2s",
+                                        "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
+                                    }}
+                                >
+                                    <CardActionArea
+                                        onClick={() => {
+                                            setAdminInitialTab(0);
+                                            setCurrentView("admin");
+                                        }}
+                                        sx={{ p: 3.5, height: "100%" }}
+                                    >
+                                        <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
+                                            <AdminPanelSettingsIcon sx={{ fontSize: 56, color: "#C2185B" }} />
+                                            <Box>
+                                                <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                                                    {t("super_admin_console_heading")}
+                                                </Typography>
+                                                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                                    {t("saas_management_tools")}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+                                    </CardActionArea>
+                                </Card>
+
+                                <Card
+                                    elevation={3}
+                                    sx={{
+                                        borderRadius: 4,
+                                        bgcolor: mode === "dark" ? "#1E1E1E" : "#F4F7FB",
+                                        border: "1px solid",
+                                        borderColor: "divider",
+                                        transition: "transform 0.2s, box-shadow 0.2s",
+                                        "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
+                                    }}
+                                >
+                                    <CardActionArea
+                                        onClick={() => {
+                                            setAdminInitialTab(1);
+                                            setCurrentView("admin");
+                                        }}
+                                        sx={{ p: 3.5, height: "100%" }}
+                                    >
+                                        <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
+                                            <BusinessIcon sx={{ fontSize: 56, color: "primary.main" }} />
+                                            <Box>
+                                                <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                                                    {t("register_onboard_club")}
+                                                </Typography>
+                                                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                                    {t("register_club_desc")}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+                                    </CardActionArea>
+                                </Card>
+
+                                <Card
+                                    elevation={3}
+                                    sx={{
+                                        borderRadius: 4,
+                                        bgcolor: mode === "dark" ? "#1E1E1E" : "#F4F7FB",
+                                        border: newPilotInquiriesCount > 0 ? "2px solid #F2A900" : "1px solid",
+                                        borderColor: newPilotInquiriesCount > 0 ? "#F2A900" : "divider",
+                                        transition: "transform 0.2s, box-shadow 0.2s",
+                                        "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
+                                    }}
+                                >
+                                    <CardActionArea
+                                        onClick={() => setCurrentView("inquiries")}
+                                        sx={{ p: 3.5, height: "100%" }}
+                                    >
+                                        <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
+                                            <Badge badgeContent={newPilotInquiriesCount} color="warning">
+                                                <MarkEmailUnreadIcon sx={{ fontSize: 56, color: "#F2A900" }} />
+                                            </Badge>
+                                            <Box>
+                                                <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                                                    {t("tab_pilot_inquiries", "Pilot Inquiries")}
+                                                </Typography>
+                                                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                                    {newPilotInquiriesCount > 0
+                                                        ? `${newPilotInquiriesCount} ${t("status_new", "New")} • ${t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}`
+                                                        : t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+                                    </CardActionArea>
+                                </Card>
+                            </Box>
+                        </Box>
+                    ) : (
+                        /* ================= CLUB COMMUNITY MEMBER DASHBOARD ================= */
+                        <Box>
+                            {/* Active Secret Ballot Alert Banner */}
+                            {pendingPollsCount > 0 && (
+                                <Alert
+                                    severity="info"
+                                    icon={<HowToVoteIcon fontSize="large" sx={{ color: "#002F6C" }} />}
+                                    action={
+                                        <Button
+                                            color="inherit"
+                                            size="small"
+                                            variant="outlined"
+                                            onClick={() => setCurrentView("voting")}
+                                            sx={{ fontWeight: 900, bgcolor: "rgba(0, 47, 108, 0.1)" }}
+                                        >
+                                            {t("btn_submit_ballot")}
+                                        </Button>
+                                    }
+                                    sx={{
+                                        mb: 2.5,
+                                        borderRadius: 3.5,
+                                        boxShadow: 2,
+                                        bgcolor: "rgba(0, 47, 108, 0.08)",
+                                        border: "1.5px solid rgba(0, 47, 108, 0.25)",
+                                        "& .MuiAlert-message": { fontSize: "1rem", fontWeight: 800, color: "#002F6C" },
+                                    }}
+                                >
+                                    🗳️ {t("pending_rsvp_alert").replace("{count}", String(pendingPollsCount))}
+                                </Alert>
+                            )}
+
+                            {/* Pending RSVP Alerts */}
+                            {pendingRsvpCount > 0 && (
+                                <Alert
+                                    severity="warning"
+                                    icon={<NotificationsActiveIcon fontSize="large" />}
+                                    action={
+                                        <Button
+                                            color="inherit"
+                                            size="small"
+                                            variant="outlined"
+                                            onClick={() => setCurrentView("events")}
+                                            sx={{ fontWeight: 800 }}
+                                        >
+                                            {t("view_all_events")}
+                                        </Button>
+                                    }
+                                    sx={{
+                                        mb: 3,
+                                        borderRadius: 3,
+                                        boxShadow: 2,
+                                        "& .MuiAlert-message": { fontSize: "1.05rem", fontWeight: 700 },
+                                    }}
+                                >
+                                    {t("pending_rsvp_alert").replace("{count}", String(pendingRsvpCount))}
+                                </Alert>
+                            )}
+
+                            {/* Pending Invitations Quick RSVP */}
+                            {pendingInvitations.length > 0 && (
+                                <Box sx={{ mb: 3 }}>
+                                    <Typography variant="h6" sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1, mb: 1.5, color: "#E65100" }}>
+                                        🔔 {t("pending_invitations_title")}
+                                    </Typography>
+                                    <Stack spacing={1.5}>
+                                        {pendingInvitations.map((ev) => {
+                                            const evDate = parseEventDate(ev.start_time);
+                                            const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                                                ev.location
+                                            )}`;
+
+                                            return (
+                                                <Card
+                                                    key={ev.id}
+                                                    elevation={3}
+                                                    sx={{
+                                                        borderRadius: 3,
+                                                        borderLeft: "6px solid #E65100",
+                                                        bgcolor: mode === "dark" ? "#1E1E1E" : "#FFF9F4",
+                                                    }}
+                                                >
+                                                    <CardContent sx={{ p: 2 }}>
+                                                        <Box
+                                                            sx={{
+                                                                display: "flex",
+                                                                flexDirection: { xs: "column", sm: "row" },
+                                                                justifyContent: "space-between",
+                                                                alignItems: { xs: "stretch", sm: "center" },
+                                                                gap: 2,
+                                                            }}
+                                                        >
+                                                            <Box sx={{ flex: 1 }}>
+                                                                <Typography variant="h6" sx={{ fontWeight: 800, color: "text.primary" }}>
+                                                                    {ev.title}
+                                                                </Typography>
+                                                                <Stack direction="row" spacing={2} sx={{ mt: 0.5, color: "text.secondary", flexWrap: "wrap", gap: 1 }}>
+                                                                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                                                                        <AccessTimeIcon fontSize="small" />
+                                                                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                                                            {evDate.toLocaleDateString()} • {evDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                                                        </Typography>
+                                                                    </Box>
+                                                                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                                                                        <LocationOnIcon fontSize="small" color="error" />
+                                                                        <Typography variant="body2">{ev.location}</Typography>
+                                                                    </Box>
+                                                                    {ev.location && !ev.location.toLowerCase().includes("online") && (
+                                                                        <Button
+                                                                            size="small"
+                                                                            variant="text"
+                                                                            startIcon={<DirectionsIcon />}
+                                                                            href={googleMapsUrl}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                            sx={{ fontWeight: 800, textTransform: "none", p: 0 }}
+                                                                        >
+                                                                            {t("drive_directions")}
+                                                                        </Button>
+                                                                    )}
+                                                                </Stack>
+                                                            </Box>
+
+                                                            <Stack direction="row" spacing={1}>
+                                                                <Button
+                                                                    variant="contained"
+                                                                    color="success"
+                                                                    size="small"
+                                                                    startIcon={<CheckCircleIcon />}
+                                                                    onClick={() => {
+                                                                        if (ev.allows_guests) {
+                                                                            setCurrentView("events");
+                                                                        } else {
+                                                                            handleQuickRSVP(ev.id, "GOING");
+                                                                        }
+                                                                    }}
+                                                                    sx={{ fontWeight: 800, minHeight: 38 }}
+                                                                >
+                                                                    {t("rsvp_going")}
+                                                                </Button>
+                                                                <Button
+                                                                    variant="outlined"
+                                                                    color="warning"
+                                                                    size="small"
+                                                                    startIcon={<HelpIcon />}
+                                                                    onClick={() => handleQuickRSVP(ev.id, "MAYBE")}
+                                                                    sx={{ fontWeight: 800, minHeight: 38 }}
+                                                                >
+                                                                    {t("rsvp_maybe")}
+                                                                </Button>
+                                                                <Button
+                                                                    variant="outlined"
+                                                                    color="error"
+                                                                    size="small"
+                                                                    startIcon={<CancelIcon />}
+                                                                    onClick={() => handleQuickRSVP(ev.id, "DECLINED")}
+                                                                    sx={{ fontWeight: 800, minHeight: 38 }}
+                                                                >
+                                                                    {t("rsvp_declined")}
+                                                                </Button>
                                                             </Stack>
                                                         </Box>
+                                                    </CardContent>
+                                                </Card>
+                                            );
+                                        })}
+                                    </Stack>
+                                </Box>
+                            )}
 
-                                                        <Stack direction="row" spacing={1}>
-                                                            <Button
-                                                                variant="contained"
-                                                                color="success"
-                                                                size="small"
-                                                                startIcon={<CheckCircleIcon />}
-                                                                onClick={() => {
-                                                                    if (ev.allows_guests) {
-                                                                        setCurrentView("events");
-                                                                    } else {
-                                                                        handleQuickRSVP(ev.id, "GOING");
-                                                                    }
-                                                                }}
-                                                                sx={{ fontWeight: 800, minHeight: 38 }}
-                                                            >
-                                                                {t("rsvp_going")}
-                                                            </Button>
-                                                            <Button
-                                                                variant="outlined"
-                                                                color="warning"
-                                                                size="small"
-                                                                startIcon={<HelpIcon />}
-                                                                onClick={() => handleQuickRSVP(ev.id, "MAYBE")}
-                                                                sx={{ fontWeight: 800, minHeight: 38 }}
-                                                            >
-                                                                {t("rsvp_maybe")}
-                                                            </Button>
-                                                            <Button
-                                                                variant="outlined"
-                                                                color="error"
-                                                                size="small"
-                                                                startIcon={<CancelIcon />}
-                                                                onClick={() => handleQuickRSVP(ev.id, "DECLINED")}
-                                                                sx={{ fontWeight: 800, minHeight: 38 }}
-                                                            >
-                                                                {t("rsvp_declined")}
-                                                            </Button>
-                                                        </Stack>
-                                                    </Box>
-                                                </CardContent>
-                                            </Card>
-                                        );
-                                    })}
-                                </Stack>
-                            </Box>
-                        )}
-
-                        {/* Confirmed Schedule Widget */}
-                        {confirmedEvents.length > 0 && (
-                            <Box sx={{ mb: 3 }}>
-                                <Typography variant="h6" sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1, mb: 1.5, color: "success.main" }}>
-                                    ✅ {t("confirmed_events_title")}
-                                </Typography>
-                                <Stack spacing={1.5}>
-                                    {confirmedEvents.map((ev) => {
-                                        const evDate = parseEventDate(ev.start_time);
-                                        return (
-                                            <Card key={ev.id} elevation={2} sx={{ borderRadius: 3, borderLeft: "6px solid #2E7D32" }}>
-                                                <CardActionArea onClick={() => setCurrentView("events")} sx={{ p: 2 }}>
-                                                    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                                        <Box>
-                                                            <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                                                                {ev.title}
-                                                            </Typography>
-                                                            <Typography variant="body2" color="text.secondary">
-                                                                {evDate.toLocaleDateString()} at {evDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} • {ev.location}
-                                                            </Typography>
+                            {/* Confirmed Schedule Widget */}
+                            {confirmedEvents.length > 0 && (
+                                <Box sx={{ mb: 3 }}>
+                                    <Typography variant="h6" sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1, mb: 1.5, color: "success.main" }}>
+                                        ✅ {t("confirmed_events_title")}
+                                    </Typography>
+                                    <Stack spacing={1.5}>
+                                        {confirmedEvents.map((ev) => {
+                                            const evDate = parseEventDate(ev.start_time);
+                                            return (
+                                                <Card key={ev.id} elevation={2} sx={{ borderRadius: 3, borderLeft: "6px solid #2E7D32" }}>
+                                                    <CardActionArea onClick={() => setCurrentView("events")} sx={{ p: 2 }}>
+                                                        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                                            <Box>
+                                                                <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                                                                    {ev.title}
+                                                                </Typography>
+                                                                <Typography variant="body2" color="text.secondary">
+                                                                    {evDate.toLocaleDateString()} at {evDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} • {ev.location}
+                                                                </Typography>
+                                                            </Box>
+                                                            <Chip
+                                                                icon={<EventAvailableIcon />}
+                                                                label={ev.my_rsvp === "GOING" ? t("rsvp_going") : t("rsvp_maybe")}
+                                                                color={ev.my_rsvp === "GOING" ? "success" : "warning"}
+                                                                sx={{ fontWeight: 800 }}
+                                                            />
                                                         </Box>
-                                                        <Chip
-                                                            icon={<EventAvailableIcon />}
-                                                            label={ev.my_rsvp === "GOING" ? t("rsvp_going") : t("rsvp_maybe")}
-                                                            color={ev.my_rsvp === "GOING" ? "success" : "warning"}
-                                                            sx={{ fontWeight: 800 }}
-                                                        />
-                                                    </Box>
-                                                </CardActionArea>
-                                            </Card>
-                                        );
-                                    })}
-                                </Stack>
-                            </Box>
-                        )}
+                                                    </CardActionArea>
+                                                </Card>
+                                            );
+                                        })}
+                                    </Stack>
+                                </Box>
+                            )}
 
-                        {/* Desktop Quick Access Modules Grid */}
-                        {!isMobile && (
-                            <Box sx={{ mb: 4 }}>
-                                <Typography variant="h6" sx={{ fontWeight: 800, mb: 2, color: "text.primary" }}>
-                                    🚀 {t("dashboard")}
-                                </Typography>
-                                <Box
-                                    sx={{
-                                        display: "grid",
-                                        gridTemplateColumns: { sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
-                                        gap: 2.5,
-                                    }}
-                                >
-                                    {clubModules
-                                        .filter((m) => m.show)
-                                        .map((item, index) => (
-                                            <Card
-                                                key={index}
-                                                elevation={2}
-                                                sx={{
-                                                    borderRadius: 3.5,
-                                                    height: "100%",
-                                                    display: "flex",
-                                                    flexDirection: "column",
-                                                    transition: "transform 0.2s, box-shadow 0.2s",
-                                                    "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
-                                                }}
-                                            >
-                                                <CardActionArea
+                            {/* Desktop Quick Access Modules Grid */}
+                            {!isMobile && (
+                                <Box sx={{ mb: 4 }}>
+                                    <Typography variant="h6" sx={{ fontWeight: 800, mb: 2, color: "text.primary" }}>
+                                        🚀 {t("dashboard")}
+                                    </Typography>
+                                    <Box
+                                        sx={{
+                                            display: "grid",
+                                            gridTemplateColumns: { sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
+                                            gap: 2.5,
+                                        }}
+                                    >
+                                        {clubModules
+                                            .filter((m) => m.show)
+                                            .map((item, index) => (
+                                                <Card
+                                                    key={index}
+                                                    elevation={2}
                                                     sx={{
-                                                        p: { xs: 2, sm: 2.5, md: 3 },
-                                                        textAlign: "center",
+                                                        borderRadius: 3.5,
                                                         height: "100%",
                                                         display: "flex",
                                                         flexDirection: "column",
-                                                        justifyContent: "center",
+                                                        transition: "transform 0.2s, box-shadow 0.2s",
+                                                        "&:hover": { transform: "translateY(-4px)", boxShadow: 6 },
                                                     }}
-                                                    onClick={item.onClick}
                                                 >
-                                                    <CardContent sx={{ p: 0, width: "100%" }}>
-                                                        <Box sx={{ mb: 1.5, display: "flex", justifyContent: "center" }}>{item.icon}</Box>
-                                                        <Typography
-                                                            variant="subtitle1"
-                                                            sx={{
-                                                                fontWeight: 800,
-                                                                fontSize: { xs: "0.95rem", sm: "1rem", md: "1.05rem" },
-                                                                lineHeight: 1.35,
-                                                                overflowWrap: "break-word",
-                                                                wordBreak: "normal",
-                                                                px: 0.5,
-                                                            }}
-                                                        >
-                                                            {item.title}
-                                                        </Typography>
-                                                    </CardContent>
-                                                </CardActionArea>
-                                            </Card>
-                                        ))}
+                                                    <CardActionArea
+                                                        sx={{
+                                                            p: { xs: 2, sm: 2.5, md: 3 },
+                                                            textAlign: "center",
+                                                            height: "100%",
+                                                            display: "flex",
+                                                            flexDirection: "column",
+                                                            justifyContent: "center",
+                                                        }}
+                                                        onClick={item.onClick}
+                                                    >
+                                                        <CardContent sx={{ p: 0, width: "100%" }}>
+                                                            <Box sx={{ mb: 1.5, display: "flex", justifyContent: "center" }}>{item.icon}</Box>
+                                                            <Typography
+                                                                variant="subtitle1"
+                                                                sx={{
+                                                                    fontWeight: 800,
+                                                                    fontSize: { xs: "0.95rem", sm: "1rem", md: "1.05rem" },
+                                                                    lineHeight: 1.35,
+                                                                    overflowWrap: "break-word",
+                                                                    wordBreak: "normal",
+                                                                    px: 0.5,
+                                                                }}
+                                                            >
+                                                                {item.title}
+                                                            </Typography>
+                                                        </CardContent>
+                                                    </CardActionArea>
+                                                </Card>
+                                            ))}
+                                    </Box>
+                                    <Divider sx={{ my: 4 }} />
                                 </Box>
-                                <Divider sx={{ my: 4 }} />
+                            )}
+
+                            {/* Social Wall Stream */}
+                            <Box sx={{ mb: 4 }}>
+                                <Typography variant="h6" sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
+                                    📸 {t("community_feed_tab")}
+                                </Typography>
+                                <SocialFeed inline limit={isMobile ? 25 : 6} />
                             </Box>
-                        )}
-
-                        {/* Social Wall Stream */}
-                        <Box sx={{ mb: 4 }}>
-                            <Typography variant="h6" sx={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
-                                📸 {t("community_feed_tab")}
-                            </Typography>
-                            <SocialFeed inline limit={isMobile ? 25 : 6} />
                         </Box>
-                    </Box>
-                )}
-            </Container>
+                    )}
+                </Container>
+            </Box>
+        );
+    };
 
-            {/* Mobile 5-Slot Luxury Bottom Navigation Bar */}
-            {isMobile && !isSuperAdmin && (
+    const drawerItemSelectedSx = {
+        "&.Mui-selected": {
+            bgcolor: mode === "dark" ? "rgba(242, 169, 0, 0.14)" : "rgba(0, 47, 108, 0.08)",
+            border: "1.5px solid",
+            borderColor: mode === "dark" ? "#F2A900" : "#002F6C",
+        },
+        "&.Mui-selected:hover": {
+            bgcolor: mode === "dark" ? "rgba(242, 169, 0, 0.2)" : "rgba(0, 47, 108, 0.12)",
+        },
+    };
+
+    return (
+        <>
+            {renderActiveView()}
+
+            {/* Persistent Mobile 5-Slot Luxury Bottom Navigation Bar (All Club Member Views) */}
+            {showMobileBottomNav && (
                 <Paper
                     elevation={16}
                     sx={{
@@ -1334,7 +1386,7 @@ export const Dashboard: React.FC = () => {
                         borderColor: mode === "light" ? "rgba(242, 169, 0, 0.35)" : "rgba(242, 169, 0, 0.2)",
                         pb: "max(10px, env(safe-area-inset-bottom, 0px))",
                         pt: 0.5,
-                        bgcolor: mode === "light" ? "rgba(255, 255, 255, 0.92)" : "rgba(20, 20, 20, 0.92)",
+                        bgcolor: mode === "light" ? "rgba(255, 255, 255, 0.94)" : "rgba(20, 20, 20, 0.94)",
                         backdropFilter: "blur(20px)",
                         boxShadow: "0 -8px 24px rgba(0, 0, 0, 0.08)",
                     }}
@@ -1546,6 +1598,7 @@ export const Dashboard: React.FC = () => {
                     )}
 
                     <ListItemButton
+                        selected={currentView === "proposals"}
                         onClick={() => {
                             setMobileDrawerOpen(false);
                             setCurrentView("proposals");
@@ -1556,6 +1609,10 @@ export const Dashboard: React.FC = () => {
                             mb: 1,
                             bgcolor: "rgba(230, 81, 0, 0.08)",
                             border: "1px solid rgba(230, 81, 0, 0.25)",
+                            "&.Mui-selected": {
+                                bgcolor: "rgba(230, 81, 0, 0.16)",
+                                border: "1.5px solid #E65100",
+                            },
                         }}
                     >
                         <ListItemIcon>
@@ -1572,11 +1629,12 @@ export const Dashboard: React.FC = () => {
                     </ListItemButton>
 
                     <ListItemButton
+                        selected={currentView === "documents"}
                         onClick={() => {
                             setMobileDrawerOpen(false);
                             setCurrentView("documents");
                         }}
-                        sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper" }}
+                        sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper", ...drawerItemSelectedSx }}
                     >
                         <ListItemIcon><FolderSharedIcon sx={{ color: "#002F6C", fontSize: 28 }} /></ListItemIcon>
                         <ListItemText
@@ -1586,11 +1644,12 @@ export const Dashboard: React.FC = () => {
                     </ListItemButton>
 
                     <ListItemButton
+                        selected={currentView === "mom"}
                         onClick={() => {
                             setMobileDrawerOpen(false);
                             setCurrentView("mom");
                         }}
-                        sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper" }}
+                        sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper", ...drawerItemSelectedSx }}
                     >
                         <ListItemIcon><DescriptionIcon sx={{ color: "#1565C0", fontSize: 28 }} /></ListItemIcon>
                         <ListItemText
@@ -1600,11 +1659,12 @@ export const Dashboard: React.FC = () => {
                     </ListItemButton>
 
                     <ListItemButton
+                        selected={currentView === "dues"}
                         onClick={() => {
                             setMobileDrawerOpen(false);
                             setCurrentView("dues");
                         }}
-                        sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper" }}
+                        sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper", ...drawerItemSelectedSx }}
                     >
                         <ListItemIcon>
                             <Badge badgeContent={unpaidDuesCount} color="error">
@@ -1619,11 +1679,12 @@ export const Dashboard: React.FC = () => {
 
                     {hasFinancialManagement && (
                         <ListItemButton
+                            selected={currentView === "bookkeeping"}
                             onClick={() => {
                                 setMobileDrawerOpen(false);
                                 setCurrentView("bookkeeping");
                             }}
-                            sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper" }}
+                            sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper", ...drawerItemSelectedSx }}
                         >
                             <ListItemIcon><AccountBalanceWalletIcon sx={{ color: "#2E7D32", fontSize: 28 }} /></ListItemIcon>
                             <ListItemText
@@ -1635,11 +1696,12 @@ export const Dashboard: React.FC = () => {
 
                     {isPresident && (
                         <ListItemButton
+                            selected={currentView === "members"}
                             onClick={() => {
                                 setMobileDrawerOpen(false);
                                 setCurrentView("members");
                             }}
-                            sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper" }}
+                            sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper", ...drawerItemSelectedSx }}
                         >
                             <ListItemIcon><PeopleIcon sx={{ color: "#1976D2", fontSize: 28 }} /></ListItemIcon>
                             <ListItemText
@@ -1687,6 +1749,6 @@ export const Dashboard: React.FC = () => {
             )}
             <IncomingCallModal onAcceptCall={handleAcceptIncomingCall} />
             <ChangePasswordModal />
-        </Box>
+        </>
     );
 };
