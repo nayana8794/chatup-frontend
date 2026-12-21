@@ -43,11 +43,11 @@ interface ChatUpTitleProps {
 
 export const ChatUpTitle: React.FC<ChatUpTitleProps> = ({ color = "inherit" }) => {
     const { t } = useTranslation();
-    const fullName = t("app_name", "ChatUp");
+    const fullName = t("app_name", "HeimoDESK");
 
-    if (fullName.toLowerCase().endsWith("up")) {
-        const prefix = fullName.slice(0, -2);
-        const suffix = fullName.slice(-2);
+    if (fullName.toLowerCase().endsWith("DESK")) {
+        const prefix = fullName.slice(0, -4);
+        const suffix = fullName.slice(-4);
         return (
             <Box component="span" sx={{ color, fontWeight: 900, letterSpacing: 0.4 }}>
                 {prefix}
@@ -194,7 +194,7 @@ export const AnimatedHeroLogo: React.FC<AnimatedHeroLogoProps> = ({ size = 110, 
                     <Box
                         component="img"
                         src="/chatup-logo.png"
-                        alt="ChatUp Logo"
+                        alt="HeimoDESK Logo"
                         sx={{
                             width: "100%",
                             height: "100%",
