@@ -925,7 +925,7 @@ export const LandingPage: React.FC = () => {
 
                     <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
                         <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.65)" }}>
-                            {t("all_rights_reserved", "All rights reserved © 2026 ChatUp SaaS (chatup.fi)")}
+                            {t("all_rights_reserved", "All rights reserved © 2026 HeimoDESK SaaS (HeimoDESK.fi)")}
                         </Typography>
                         <Stack direction="row" spacing={3}>
                             <Typography
