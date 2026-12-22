@@ -25,6 +25,7 @@ import {
     Divider,
     Tooltip,
     Snackbar,
+    LinearProgress,
     keyframes,
     useMediaQuery,
     useTheme,
@@ -53,6 +54,9 @@ import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import PresentToAllIcon from "@mui/icons-material/PresentToAll";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import SecurityIcon from "@mui/icons-material/Security";
+import SettingsIcon from "@mui/icons-material/Settings";
+import GridViewIcon from "@mui/icons-material/GridView";
+import PushPinIcon from "@mui/icons-material/PushPin";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
@@ -88,6 +92,10 @@ interface ScreenShareRequestItem {
     requesterId: string;
     requesterName: string;
 }
+
+type AudioElWithSink = HTMLAudioElement & {
+    setSinkId?: (sinkId: string) => Promise<void>;
+};
 
 const pulseRing = keyframes`
   0% { transform: scale(0.95); opacity: 0.8; box-shadow: 0 0 0 0 rgba(242, 169, 0, 0.45); }
@@ -130,6 +138,39 @@ const formatDuration = (totalSeconds: number): string => {
     return `${pad(minutes)}:${pad(seconds)}`;
 };
 
+const getSmartGridLayout = (
+    totalTiles: number,
+    isMobile: boolean
+): { columns: string; rows: string; singleCentered?: boolean } => {
+    if (totalTiles <= 1) {
+        return { columns: "1fr", rows: "1fr", singleCentered: true };
+    }
+    if (totalTiles === 2) {
+        return isMobile
+            ? { columns: "1fr", rows: "repeat(2, minmax(0, 1fr))" }
+            : { columns: "repeat(2, minmax(0, 1fr))", rows: "minmax(0, 1fr)" };
+    }
+    if (totalTiles <= 4) {
+        return {
+            columns: "repeat(2, minmax(0, 1fr))",
+            rows: "repeat(2, minmax(0, 1fr))",
+        };
+    }
+    if (totalTiles <= 6) {
+        return isMobile
+            ? { columns: "repeat(2, minmax(0, 1fr))", rows: "repeat(3, minmax(0, 1fr))" }
+            : { columns: "repeat(3, minmax(0, 1fr))", rows: "repeat(2, minmax(0, 1fr))" };
+    }
+    if (totalTiles <= 9) {
+        return isMobile
+            ? { columns: "repeat(2, minmax(0, 1fr))", rows: "auto" }
+            : { columns: "repeat(3, minmax(0, 1fr))", rows: "repeat(3, minmax(0, 1fr))" };
+    }
+    return isMobile
+        ? { columns: "repeat(2, minmax(0, 1fr))", rows: "auto" }
+        : { columns: "repeat(4, minmax(0, 1fr))", rows: "auto" };
+};
+
 const ParticipantVideoTile: React.FC<{
     peerName: string;
     peerRole: string;
@@ -140,8 +181,13 @@ const ParticipantVideoTile: React.FC<{
     hasHandRaised?: boolean;
     isScreenShare?: boolean;
     isHostBadge?: boolean;
+    isSpeaking?: boolean;
+    isPinned?: boolean;
+    onTogglePin?: () => void;
+    compact?: boolean;
     callType?: "video" | "audio";
     audioUnlockTick?: number;
+    selectedSpeakerId?: string;
     onAudioAutoplayBlocked?: () => void;
 }> = ({
     peerName,
@@ -153,8 +199,13 @@ const ParticipantVideoTile: React.FC<{
     hasHandRaised = false,
     isScreenShare = false,
     isHostBadge = false,
+    isSpeaking = false,
+    isPinned = false,
+    onTogglePin,
+    compact = false,
     callType = "video",
     audioUnlockTick = 0,
+    selectedSpeakerId = "",
     onAudioAutoplayBlocked,
 }) => {
         const { t } = useTranslation();
@@ -170,7 +221,6 @@ const ParticipantVideoTile: React.FC<{
 
         const showVideo = isScreenShare || (callType === "video" && isVideoEnabled && hasLiveVideoTrack);
 
-        // Listen for stream track changes so Avatar <-> Video transitions never miss a track
         useEffect(() => {
             if (!stream) return;
             const bump = () => setTrackTick((n) => n + 1);
@@ -190,9 +240,8 @@ const ParticipantVideoTile: React.FC<{
             };
         }, [stream]);
 
-        // ALWAYS bind remote audio tracks independently of showVideo so voice works even when camera is off!
         useEffect(() => {
-            const audioEl = audioRef.current;
+            const audioEl = audioRef.current as AudioElWithSink | null;
             if (isLocal || !audioEl || !stream) return;
 
             const audioTracks = stream.getAudioTracks();
@@ -201,15 +250,19 @@ const ParticipantVideoTile: React.FC<{
             audioEl.srcObject = new MediaStream(audioTracks);
             audioEl.muted = false;
             audioEl.volume = 1.0;
+
+            if (selectedSpeakerId && typeof audioEl.setSinkId === "function") {
+                audioEl.setSinkId(selectedSpeakerId).catch(() => { });
+            }
+
             audioEl.play().catch(() => {
                 onAudioAutoplayBlocked?.();
             });
-        }, [stream, isLocal, audioUnlockTick, onAudioAutoplayBlocked]);
+        }, [stream, isLocal, audioUnlockTick, selectedSpeakerId, onAudioAutoplayBlocked]);
 
         const tryPlayVideo = useCallback(() => {
             const video = videoRef.current;
             if (!video) return;
-            // Always mute <video> because remote audio plays reliably via dedicated <audio>
             video.muted = true;
             video.defaultMuted = true;
             video.play().catch(() => { });
@@ -225,23 +278,34 @@ const ParticipantVideoTile: React.FC<{
             tryPlayVideo();
         }, [stream, showVideo, tryPlayVideo]);
 
+        const borderColor = isScreenShare
+            ? "#29B6F6"
+            : isSpeaking
+                ? "#F2A900"
+                : isPinned
+                    ? "#38BDF8"
+                    : "rgba(255, 255, 255, 0.14)";
+
         return (
             <Box
                 sx={{
                     position: "relative",
                     width: "100%",
                     height: "100%",
-                    borderRadius: "20px",
+                    minHeight: 0,
+                    borderRadius: compact ? "14px" : "18px",
                     overflow: "hidden",
                     bgcolor: "#0c1520",
-                    border: isScreenShare ? "3px solid #29B6F6" : "2px solid rgba(242, 169, 0, 0.35)",
-                    boxShadow: "0 8px 24px rgba(0,0,0,0.55)",
+                    border: isSpeaking || isScreenShare ? `3px solid ${borderColor}` : `1.5px solid ${borderColor}`,
+                    boxShadow: isSpeaking
+                        ? "0 0 0 3px rgba(242, 169, 0, 0.25), 0 10px 26px rgba(0,0,0,0.6)"
+                        : "0 8px 24px rgba(0,0,0,0.5)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
+                    transition: "border-color 0.2s ease, box-shadow 0.2s ease",
                 }}
             >
-                {/* Dedicated Remote Audio Element (always active regardless of video/avatar state) */}
                 {!isLocal && <audio ref={audioRef} autoPlay playsInline style={{ display: "none" }} />}
 
                 {showVideo ? (
@@ -267,23 +331,34 @@ const ParticipantVideoTile: React.FC<{
                             flexDirection: "column",
                             alignItems: "center",
                             justifyContent: "center",
-                            gap: 1.5,
+                            gap: compact ? 0.6 : 1.2,
                             width: "100%",
                             height: "100%",
                             background: "radial-gradient(circle at center, #002F6C 0%, #00122e 75%, #050a10 100%)",
-                            p: 2,
+                            p: compact ? 1 : 2,
                             textAlign: "center",
                         }}
                     >
                         <Box sx={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                            <Box sx={{ position: "absolute", width: 88, height: 88, borderRadius: "50%", border: "2px solid rgba(242, 169, 0, 0.45)", animation: `${pulseRing} 2.5s infinite ease-out` }} />
+                            {!compact && (
+                                <Box
+                                    sx={{
+                                        position: "absolute",
+                                        width: 86,
+                                        height: 86,
+                                        borderRadius: "50%",
+                                        border: "2px solid rgba(242, 169, 0, 0.45)",
+                                        animation: `${pulseRing} 2.5s infinite ease-out`,
+                                    }}
+                                />
+                            )}
                             <Avatar
                                 sx={{
-                                    width: 72,
-                                    height: 72,
+                                    width: compact ? 44 : 70,
+                                    height: compact ? 44 : 70,
                                     bgcolor: "#002F6C",
                                     color: "#F2A900",
-                                    fontSize: "2rem",
+                                    fontSize: compact ? "1.15rem" : "1.9rem",
                                     fontWeight: 900,
                                     border: "2.5px solid #F2A900",
                                     boxShadow: "0 6px 20px rgba(0,0,0,0.5)",
@@ -292,85 +367,115 @@ const ParticipantVideoTile: React.FC<{
                                 {peerName.charAt(0).toUpperCase()}
                             </Avatar>
                         </Box>
-                        <Typography variant="body1" sx={{ color: "white", fontWeight: 800 }}>
-                            {peerName}
-                        </Typography>
-                        <Chip
-                            label={
-                                isLocal
-                                    ? t("call_your_cam_off", "Your Camera Off")
-                                    : callType === "audio"
-                                        ? t("call_audio_only", "Audio Only")
-                                        : t("call_cam_off_badge", "Camera Off")
-                            }
-                            size="small"
-                            sx={{ bgcolor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.85)", fontSize: "0.72rem", height: 22, fontWeight: 700 }}
-                        />
+                        {!compact && (
+                            <>
+                                <Typography variant="body1" sx={{ color: "white", fontWeight: 800 }}>
+                                    {peerName}
+                                </Typography>
+                                <Chip
+                                    label={
+                                        isLocal
+                                            ? t("call_your_cam_off", "Your Camera Off")
+                                            : callType === "audio"
+                                                ? t("call_audio_only", "Audio Only")
+                                                : t("call_cam_off_badge", "Camera Off")
+                                    }
+                                    size="small"
+                                    sx={{ bgcolor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.85)", fontSize: "0.72rem", height: 22, fontWeight: 700 }}
+                                />
+                            </>
+                        )}
                     </Box>
                 )}
 
                 {hasHandRaised && (
                     <Chip
-                        icon={<PanToolIcon sx={{ color: "#FFC107 !important", fontSize: 16 }} />}
-                        label={t("call_hand_raised", "Hand Raised")}
+                        icon={<PanToolIcon sx={{ color: "#FFC107 !important", fontSize: 15 }} />}
+                        label={compact ? "" : t("call_hand_raised", "Hand Raised")}
                         size="small"
                         sx={{
                             position: "absolute",
-                            top: 10,
-                            left: 10,
-                            bgcolor: "rgba(0,0,0,0.8)",
+                            top: 8,
+                            left: 8,
+                            bgcolor: "rgba(0,0,0,0.82)",
                             color: "white",
                             fontWeight: 800,
                             border: "1px solid #FFC107",
-                            fontSize: "0.72rem",
+                            fontSize: "0.7rem",
                             backdropFilter: "blur(6px)",
                         }}
                     />
                 )}
 
+                {onTogglePin && !compact && (
+                    <Tooltip title={isPinned ? t("call_unpin_tile", "Unpin") : t("call_pin_tile", "Spotlight")}>
+                        <IconButton
+                            size="small"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePin();
+                            }}
+                            sx={{
+                                position: "absolute",
+                                top: 8,
+                                right: 8,
+                                bgcolor: isPinned ? "#F2A900" : "rgba(0,0,0,0.55)",
+                                color: isPinned ? "#002F6C" : "rgba(255,255,255,0.85)",
+                                backdropFilter: "blur(6px)",
+                                "&:hover": { bgcolor: isPinned ? "#d99800" : "rgba(0,0,0,0.8)" },
+                            }}
+                        >
+                            <PushPinIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                    </Tooltip>
+                )}
+
                 <Box
                     sx={{
                         position: "absolute",
-                        bottom: 10,
-                        left: 10,
-                        bgcolor: "rgba(0, 0, 0, 0.75)",
+                        bottom: compact ? 6 : 10,
+                        left: compact ? 6 : 10,
+                        maxWidth: "calc(100% - 48px)",
+                        bgcolor: "rgba(0, 0, 0, 0.72)",
                         backdropFilter: "blur(8px)",
-                        px: 1.2,
-                        py: 0.4,
+                        px: compact ? 0.8 : 1.1,
+                        py: 0.35,
                         borderRadius: 2,
                         display: "flex",
                         alignItems: "center",
-                        gap: 0.8,
+                        gap: 0.6,
                         border: "1px solid rgba(255,255,255,0.14)",
                     }}
                 >
-                    <Typography sx={{ color: "white", fontWeight: 800, fontSize: "0.78rem" }}>
+                    <Typography noWrap sx={{ color: "white", fontWeight: 800, fontSize: compact ? "0.68rem" : "0.78rem" }}>
                         {peerName} {isLocal ? `(${t("call_you_label", "You")})` : ""}
                     </Typography>
-                    {isHostBadge && (
+                    {!compact && isHostBadge && (
                         <Chip
                             label={t("call_host_badge", "Host")}
                             size="small"
                             sx={{ height: 16, fontSize: "0.58rem", fontWeight: 900, bgcolor: "#F2A900", color: "#002F6C" }}
                         />
                     )}
-                    <Chip
-                        label={peerRole}
-                        size="small"
-                        sx={{ height: 16, fontSize: "0.6rem", fontWeight: 700, bgcolor: "rgba(242, 169, 0, 0.25)", color: "#F2A900" }}
-                    />
+                    {!compact && (
+                        <Chip
+                            label={peerRole}
+                            size="small"
+                            sx={{ height: 16, fontSize: "0.6rem", fontWeight: 700, bgcolor: "rgba(242, 169, 0, 0.25)", color: "#F2A900" }}
+                        />
+                    )}
                 </Box>
 
                 {isAudioMuted && (
                     <Box
                         sx={{
                             position: "absolute",
-                            bottom: 10,
-                            right: 10,
+                            bottom: compact ? 6 : 10,
+                            right: compact ? 6 : 10,
                             bgcolor: "rgba(211, 47, 47, 0.95)",
                             color: "white",
-                            width: 28,
-                            height: 28,
+                            width: compact ? 22 : 28,
+                            height: compact ? 22 : 28,
                             borderRadius: "50%",
                             display: "flex",
                             alignItems: "center",
@@ -378,7 +483,7 @@ const ParticipantVideoTile: React.FC<{
                             boxShadow: "0 2px 8px rgba(0,0,0,0.45)",
                         }}
                     >
-                        <MicOffIcon sx={{ fontSize: 16 }} />
+                        <MicOffIcon sx={{ fontSize: compact ? 13 : 16 }} />
                     </Box>
                 )}
             </Box>
@@ -407,6 +512,23 @@ export const Calling: React.FC<{
     const [videoMuted, setVideoMuted] = useState(initialCallType === "audio");
     const [isScreenSharing, setIsScreenSharing] = useState(false);
 
+    // Pro Layout & Active Speaker States
+    const [layoutMode, setLayoutMode] = useState<"auto" | "gallery">("auto");
+    const [pinnedPeerId, setPinnedPeerId] = useState<string | null>(null);
+    const [activeSpeakerId, setActiveSpeakerId] = useState<string | null>(null);
+    const [hideSelfPip, setHideSelfPip] = useState(false);
+
+    // Device Management & Diagnostics States (Critical for Laptops)
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
+    const [videoInputs, setVideoInputs] = useState<MediaDeviceInfo[]>([]);
+    const [audioOutputs, setAudioOutputs] = useState<MediaDeviceInfo[]>([]);
+    const [selectedMicId, setSelectedMicId] = useState("");
+    const [selectedCamId, setSelectedCamId] = useState("");
+    const [selectedSpeakerId, setSelectedSpeakerId] = useState("");
+    const [micLevel, setMicLevel] = useState(0);
+    const [hasDedicatedTurn, setHasDedicatedTurn] = useState<boolean | null>(null);
+
     // True Call Host & Host-Granted Screen Share Permission States
     const [roomHostId, setRoomHostId] = useState<string | null>(null);
     const [isActualHost, setIsActualHost] = useState<boolean>(initialIsInitiator);
@@ -420,7 +542,7 @@ export const Calling: React.FC<{
     const [audioUnlockTick, setAudioUnlockTick] = useState(0);
     const [openPermissionsModal, setOpenPermissionsModal] = useState(false);
 
-    // Lobby dialogs: 1-on-1 & Selected Group Call
+    // Lobby dialogs
     const [membersOpen, setMembersOpen] = useState(false);
     const [groupPickerOpen, setGroupPickerOpen] = useState(false);
     const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState<string[]>([]);
@@ -496,6 +618,26 @@ export const Calling: React.FC<{
         audioMutedRef.current = audioMuted;
     }, [audioMuted]);
 
+    const refreshDevicesList = useCallback(async () => {
+        if (!navigator.mediaDevices?.enumerateDevices) return;
+        try {
+            const list = await navigator.mediaDevices.enumerateDevices();
+            setAudioInputs(list.filter((d) => d.kind === "audioinput"));
+            setVideoInputs(list.filter((d) => d.kind === "videoinput"));
+            setAudioOutputs(list.filter((d) => d.kind === "audiooutput"));
+        } catch { }
+    }, []);
+
+    useEffect(() => {
+        void refreshDevicesList();
+        const navMedia = navigator.mediaDevices;
+        if (navMedia && typeof navMedia.addEventListener === "function") {
+            const onDeviceChange = () => void refreshDevicesList();
+            navMedia.addEventListener("devicechange", onDeviceChange);
+            return () => navMedia.removeEventListener("devicechange", onDeviceChange);
+        }
+    }, [refreshDevicesList]);
+
     useEffect(() => {
         let timer: any = null;
         if (view === "call") {
@@ -510,6 +652,77 @@ export const Calling: React.FC<{
             if (timer) clearInterval(timer);
         };
     }, [view]);
+
+    // Active Speaker & Local Mic Level Analyser during call
+    useEffect(() => {
+        if (view !== "call") {
+            setActiveSpeakerId(null);
+            setMicLevel(0);
+            return;
+        }
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioCtx) return;
+
+        let ctx: AudioContext | null = null;
+        try {
+            ctx = new AudioCtx();
+        } catch {
+            return;
+        }
+
+        const analysers: Array<{ id: string; analyser: AnalyserNode; source: MediaStreamAudioSourceNode; data: Uint8Array }> = [];
+
+        const attachStream = (id: string, st: MediaStream | null) => {
+            if (!ctx || !st || st.getAudioTracks().length === 0) return;
+            try {
+                const source = ctx.createMediaStreamSource(new MediaStream(st.getAudioTracks()));
+                const analyser = ctx.createAnalyser();
+                analyser.fftSize = 256;
+                source.connect(analyser);
+                analysers.push({ id, analyser, source, data: new Uint8Array(analyser.frequencyBinCount) });
+            } catch { }
+        };
+
+        if (!audioMuted) attachStream(myUserIdLower, localStream);
+        remoteParticipants.forEach((p) => {
+            if (!p.audioMuted) attachStream(p.peerId.toLowerCase(), p.stream);
+        });
+
+        const interval = setInterval(() => {
+            let loudestId: string | null = null;
+            let loudestVal = 14; // Noise floor threshold
+            let myLevel = 0;
+
+            for (const entry of analysers) {
+                entry.analyser.getByteFrequencyData(entry.data as unknown as Uint8Array<ArrayBuffer>);
+                let sum = 0;
+                for (let i = 0; i < entry.data.length; i++) sum += entry.data[i];
+                const avg = sum / entry.data.length;
+
+                if (entry.id === myUserIdLower) {
+                    myLevel = Math.min(100, Math.round((avg / 65) * 100));
+                }
+                if (avg > loudestVal) {
+                    loudestVal = avg;
+                    loudestId = entry.id;
+                }
+            }
+            setMicLevel(myLevel);
+            if (loudestId) {
+                setActiveSpeakerId(loudestId);
+            }
+        }, 220);
+
+        return () => {
+            clearInterval(interval);
+            analysers.forEach((a) => {
+                try { a.source.disconnect(); } catch { }
+            });
+            if (ctx) {
+                ctx.close().catch(() => { });
+            }
+        };
+    }, [view, localStream, remoteParticipants, audioMuted, myUserIdLower]);
 
     // Caller-Side Ringing Chime controller
     useEffect(() => {
@@ -650,6 +863,8 @@ export const Calling: React.FC<{
         setSelectedNewHostId("");
         setScreenShareRequests([]);
         setAudioBlocked(false);
+        setPinnedPeerId(null);
+        setActiveSpeakerId(null);
         hasConnectedAnyPeerRef.current = false;
 
         Object.values(existingPeerFallbackTimersRef.current).forEach((tid) => clearTimeout(tid));
@@ -768,6 +983,7 @@ export const Calling: React.FC<{
 
     const sendOfferToPeer = useCallback(async (peerKey: string, targetPeerId: string, pc: RTCPeerConnection, iceRestart = false) => {
         try {
+            if (!iceRestart && pc.signalingState !== "stable") return;
             const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
             await pc.setLocalDescription(offer);
             if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -814,10 +1030,22 @@ export const Calling: React.FC<{
         peerStreamsRef.current[peerKey] = peerMediaStream;
 
         const streamToSend = localStreamRef.current;
+        const hasLocalAudio = Boolean(streamToSend && streamToSend.getAudioTracks().length > 0);
+        const hasLocalVideo = Boolean(streamToSend && streamToSend.getVideoTracks().length > 0);
+
         if (streamToSend) {
             streamToSend.getTracks().forEach((track) => {
                 pc.addTrack(track, streamToSend);
             });
+        }
+
+        // Ensure SDP ALWAYS includes audio/video m-lines even if laptop webcam/mic failed or is muted,
+        // so this participant still receives remote video & voice seamlessly!
+        if (!hasLocalAudio) {
+            try { pc.addTransceiver("audio", { direction: "recvonly" }); } catch { }
+        }
+        if (!hasLocalVideo && callTypeRef.current === "video") {
+            try { pc.addTransceiver("video", { direction: "recvonly" }); } catch { }
         }
 
         const publishStreamUpdate = () => {
@@ -909,7 +1137,6 @@ export const Calling: React.FC<{
             if (pc.iceConnectionState === "failed") {
                 void sendOfferToPeer(peerKey, targetPeerId, pc, true);
             } else if (pc.iceConnectionState === "disconnected") {
-                // On VPN switch/stall, automatically trigger ICE restart after 3.5s if still disconnected
                 iceDisconnectTimersRef.current[peerKey] = setTimeout(() => {
                     if (
                         peerConnectionsRef.current[peerKey] === pc &&
@@ -926,6 +1153,52 @@ export const Calling: React.FC<{
         }
 
         return pc;
+    };
+
+    const acquireLaptopSafeMedia = async (wantVideo: boolean): Promise<{ stream: MediaStream; gotVideo: boolean; warningMsg?: string }> => {
+        const audioConstraints: MediaTrackConstraints = {
+            ...(selectedMicId ? { deviceId: { exact: selectedMicId } } : {}),
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+        };
+
+        const videoConstraintsPrimary: MediaTrackConstraints | boolean = wantVideo
+            ? {
+                ...(selectedCamId ? { deviceId: { exact: selectedCamId } } : {}),
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                ...(isMobile && !selectedCamId ? { facingMode: "user" } : {}),
+            }
+            : false;
+
+        try {
+            const st = await navigator.mediaDevices.getUserMedia({
+                video: videoConstraintsPrimary,
+                audio: audioConstraints,
+            });
+            return { stream: st, gotVideo: wantVideo && st.getVideoTracks().length > 0 };
+        } catch {
+            // Fallback 1: Relaxed video constraints (handles laptop/external USB webcams cleanly)
+            if (wantVideo) {
+                try {
+                    const st = await navigator.mediaDevices.getUserMedia({
+                        video: selectedCamId ? { deviceId: { exact: selectedCamId } } : true,
+                        audio: true,
+                    });
+                    return { stream: st, gotVideo: st.getVideoTracks().length > 0 };
+                } catch { }
+            }
+            // Fallback 2: Audio-only
+            const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+            return {
+                stream: st,
+                gotVideo: false,
+                warningMsg: wantVideo
+                    ? t("call_no_cam_audio_only", "Camera not available – running in audio-only mode")
+                    : undefined,
+            };
+        }
     };
 
     async function initCall(roomId: string, isInitiator: boolean, selectedType: "video" | "audio" = "video") {
@@ -945,15 +1218,16 @@ export const Calling: React.FC<{
         setStatusText(t("call_accessing_devices", "Accessing audio & devices…"));
         setRemoteParticipants([]);
         setScreenShareRequests([]);
+        setPinnedPeerId(null);
         setIsCallerWaiting(isInitiator);
         setIsActualHost(isInitiator);
         setCanShareScreen(isInitiator);
 
-        // Fetch dynamic STUN + TURN/TURNS servers (crucial for VPN & firewall traversal)
         try {
-            const iceRes = await apiClient.get<{ iceServers: RTCIceServer[] }>("/calling/ice-servers", {
-                timeout: 3000,
-            });
+            const iceRes = await apiClient.get<{ iceServers: RTCIceServer[]; has_dedicated_turn?: boolean }>(
+                "/calling/ice-servers",
+                { timeout: 3000 }
+            );
             if (Array.isArray(iceRes.data?.iceServers) && iceRes.data.iceServers.length > 0) {
                 rtcConfigRef.current = {
                     iceServers: iceRes.data.iceServers,
@@ -961,29 +1235,39 @@ export const Calling: React.FC<{
                     iceTransportPolicy: "all",
                 };
             }
+            setHasDedicatedTurn(Boolean(iceRes.data?.has_dedicated_turn));
         } catch {
             rtcConfigRef.current = DEFAULT_RTC_CONFIG;
+            setHasDedicatedTurn(false);
         }
 
         let stream: MediaStream;
         const wantVideo = !isAudio;
 
         try {
-            stream = await navigator.mediaDevices.getUserMedia({
-                video: wantVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false,
-                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            });
-        } catch {
-            try {
-                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                if (wantVideo) setPermError(t("call_no_cam_audio_only", "Camera not available – running in audio-only mode"));
-            } catch {
-                setIsCallerWaiting(false);
-                setPermError(t("call_mic_denied", "Microphone access denied. Please check browser permissions."));
-                setView("lobby");
-                return;
+            const acquired = await acquireLaptopSafeMedia(wantVideo);
+            stream = acquired.stream;
+            if (acquired.warningMsg) setPermError(acquired.warningMsg);
+            if (wantVideo && !acquired.gotVideo) {
+                videoMutedRef.current = true;
+                setVideoMuted(true);
             }
+        } catch {
+            setIsCallerWaiting(false);
+            setPermError(t("call_mic_denied", "Microphone access denied. Please check browser permissions."));
+            setView("lobby");
+            return;
         }
+
+        const activeAudioTrack = stream.getAudioTracks()[0];
+        const activeVideoTrack = stream.getVideoTracks()[0];
+        if (activeAudioTrack?.getSettings().deviceId) {
+            setSelectedMicId(activeAudioTrack.getSettings().deviceId || "");
+        }
+        if (activeVideoTrack?.getSettings().deviceId) {
+            setSelectedCamId(activeVideoTrack.getSettings().deviceId || "");
+        }
+        void refreshDevicesList();
 
         cameraStreamRef.current = stream;
         localStreamRef.current = stream;
@@ -1231,7 +1515,6 @@ export const Calling: React.FC<{
                     )
                 );
 
-                // Generous 4.5s fallback for high-latency VPNs so we don't cause offer glare
                 if (existingPeerFallbackTimersRef.current[pKey]) {
                     clearTimeout(existingPeerFallbackTimersRef.current[pKey]);
                 }
@@ -1265,7 +1548,6 @@ export const Calling: React.FC<{
                 if (pc.signalingState !== "stable") {
                     const amIPolite = myUserIdLower < senderKey;
                     if (!amIPolite) {
-                        // Impolite peer keeps its outgoing offer and ignores colliding offer
                         return;
                     }
                     try {
@@ -1364,6 +1646,7 @@ export const Calling: React.FC<{
                 closePeerByKey(pIdLower);
                 delete peerMediaStatesRef.current[pIdLower];
 
+                setPinnedPeerId((prev) => (prev && prev.toLowerCase() === pIdLower ? null : prev));
                 setRemoteParticipants((prev) => prev.filter((p) => p.peerId.toLowerCase() !== pIdLower));
                 setScreenShareRequests((prev) => prev.filter((r) => r.requesterId !== pIdLower));
                 setRaisedHands((prev) => {
@@ -1431,11 +1714,22 @@ export const Calling: React.FC<{
     async function toggleVideo() {
         if (videoMuted || callType === "audio") {
             try {
-                const camStream = await navigator.mediaDevices.getUserMedia({
-                    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-                });
+                let camStream: MediaStream;
+                try {
+                    camStream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            ...(selectedCamId ? { deviceId: { exact: selectedCamId } } : {}),
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 },
+                            ...(isMobile && !selectedCamId ? { facingMode: "user" } : {}),
+                        },
+                    });
+                } catch {
+                    camStream = await navigator.mediaDevices.getUserMedia({
+                        video: selectedCamId ? { deviceId: { exact: selectedCamId } } : true,
+                    });
+                }
                 const newTrack = camStream.getVideoTracks()[0];
-
                 cameraStreamRef.current = camStream;
 
                 if (localStreamRef.current) {
@@ -1455,7 +1749,6 @@ export const Calling: React.FC<{
                             sender.replaceTrack(newTrack).catch(() => { });
                         } else if (localStreamRef.current) {
                             pc.addTrack(newTrack, localStreamRef.current);
-                            // Renegotiate so peers who initially saw audio-only receive the new video track
                             void sendOfferToPeer(peerKey, peerKey, pc, false);
                         }
                     }
@@ -1475,6 +1768,75 @@ export const Calling: React.FC<{
             videoMutedRef.current = true;
             setVideoMuted(true);
             broadcastVideoState(false);
+        }
+    }
+
+    async function handleSwitchMicrophone(deviceId: string) {
+        setSelectedMicId(deviceId);
+        if (view !== "call" || !localStreamRef.current) return;
+        try {
+            const st = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    deviceId: { exact: deviceId },
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                },
+            });
+            const newTrack = st.getAudioTracks()[0];
+            if (!newTrack) return;
+            newTrack.enabled = !audioMutedRef.current;
+
+            localStreamRef.current.getAudioTracks().forEach((old) => {
+                old.stop();
+                localStreamRef.current?.removeTrack(old);
+            });
+            localStreamRef.current.addTrack(newTrack);
+            setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
+
+            for (const pc of Object.values(peerConnectionsRef.current)) {
+                const sender = pc.getSenders().find((s) => s.track?.kind === "audio");
+                if (sender) {
+                    await sender.replaceTrack(newTrack).catch(() => { });
+                }
+            }
+            setCallToast(t("call_mic_switched", "Microphone updated"));
+        } catch {
+            setCallToast(t("call_device_switch_error", "Could not switch audio device."));
+        }
+    }
+
+    async function handleSwitchCamera(deviceId: string) {
+        setSelectedCamId(deviceId);
+        if (view !== "call" || videoMutedRef.current || isScreenSharingRef.current) return;
+        try {
+            const st = await navigator.mediaDevices.getUserMedia({
+                video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            });
+            const newTrack = st.getVideoTracks()[0];
+            if (!newTrack) return;
+
+            cameraStreamRef.current?.getVideoTracks().forEach((old) => old.stop());
+            cameraStreamRef.current = st;
+
+            if (localStreamRef.current) {
+                localStreamRef.current.getVideoTracks().forEach((old) => {
+                    old.stop();
+                    localStreamRef.current?.removeTrack(old);
+                });
+                localStreamRef.current.addTrack(newTrack);
+                setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
+            }
+
+            for (const pc of Object.values(peerConnectionsRef.current)) {
+                const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+                if (sender) {
+                    await sender.replaceTrack(newTrack).catch(() => { });
+                }
+            }
+            setCallToast(t("call_cam_switched", "Camera updated"));
+        } catch {
+            setCallToast(t("call_cam_error", "Unable to access selected camera."));
         }
     }
 
@@ -1785,19 +2147,16 @@ export const Calling: React.FC<{
         const totalRemotes = remoteParticipants.length;
         const remotePresenter = remoteParticipants.find((p) => p.isScreenSharing);
         const hasActiveScreenShare = isScreenSharing || Boolean(remotePresenter);
+        const pinnedRemote = pinnedPeerId
+            ? remoteParticipants.find((p) => p.peerId.toLowerCase() === pinnedPeerId.toLowerCase()) || null
+            : null;
+        const isOneOnOneSpotlight = layoutMode === "auto" && totalRemotes === 1 && !hasActiveScreenShare && !pinnedRemote;
+        const isPinnedSpotlight = Boolean(pinnedRemote) && !hasActiveScreenShare;
         const isVideoSession = callType === "video" && !videoMuted;
         const hasScreenSharePermission = isActualHost || canShareScreen;
         const showScreenShareButton = callType === "video" || hasScreenSharePermission;
         const activeShareRequest = isActualHost && screenShareRequests.length > 0 ? screenShareRequests[0] : null;
-
-        let gridTemplate = "1fr";
-        if (totalRemotes === 1) {
-            gridTemplate = isMobile ? "1fr" : "1fr 1fr";
-        } else if (totalRemotes === 2) {
-            gridTemplate = isMobile ? "1fr 1fr" : "1fr 1fr 1fr";
-        } else if (totalRemotes >= 3) {
-            gridTemplate = "repeat(auto-fit, minmax(280px, 1fr))";
-        }
+        const gridCfg = getSmartGridLayout(totalRemotes + 1, isMobile);
 
         return (
             <Box sx={{ position: "fixed", inset: 0, bgcolor: "#080e14", zIndex: 9999, overflow: "hidden", display: "flex", flexDirection: "column" }}>
@@ -1815,6 +2174,7 @@ export const Calling: React.FC<{
                         alignItems: "center",
                         justifyContent: "space-between",
                         pointerEvents: "none",
+                        gap: 1,
                     }}
                 >
                     <Stack direction="row" spacing={1} sx={{ alignItems: "center", pointerEvents: "auto" }}>
@@ -1823,18 +2183,18 @@ export const Calling: React.FC<{
                                 bgcolor: "rgba(0, 0, 0, 0.65)",
                                 backdropFilter: "blur(12px)",
                                 border: "1.5px solid rgba(255, 255, 255, 0.2)",
-                                px: 1.6,
-                                py: 0.6,
+                                px: 1.5,
+                                py: 0.55,
                                 borderRadius: 6,
                                 display: "flex",
                                 alignItems: "center",
-                                gap: 1,
+                                gap: 0.9,
                                 boxShadow: "0 4px 14px rgba(0,0,0,0.4)",
                             }}
                         >
                             <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: "#4CAF50", boxShadow: "0 0 8px #4CAF50" }} />
                             <AccessTimeIcon sx={{ color: "rgba(255,255,255,0.7)", fontSize: 16 }} />
-                            <Typography sx={{ color: "white", fontWeight: 800, fontSize: "0.88rem", letterSpacing: 0.6, fontFamily: "monospace" }}>
+                            <Typography sx={{ color: "white", fontWeight: 800, fontSize: "0.86rem", letterSpacing: 0.6, fontFamily: "monospace" }}>
                                 {formatDuration(callDuration)}
                             </Typography>
                         </Box>
@@ -1855,31 +2215,67 @@ export const Calling: React.FC<{
                         )}
                     </Stack>
 
-                    <Button
-                        variant="contained"
-                        startIcon={<PeopleIcon sx={{ fontSize: { xs: 18, sm: 20 } }} />}
-                        onClick={() => setDrawerOpen(true)}
-                        sx={{
-                            pointerEvents: "auto",
-                            bgcolor: "rgba(0,0,0,0.65)",
-                            color: "white",
-                            fontWeight: 800,
-                            borderRadius: 3,
-                            backdropFilter: "blur(8px)",
-                            border: "1px solid rgba(255,255,255,0.18)",
-                            fontSize: { xs: "0.8rem", sm: "0.875rem" },
-                            px: { xs: 1.4, sm: 2 },
-                            py: 0.6,
-                            "&:hover": { bgcolor: "rgba(0,0,0,0.85)" },
-                        }}
-                    >
-                        {isMobile
-                            ? `(${remoteParticipants.length + 1})`
-                            : `${t("call_participants_btn", "Participants")} (${remoteParticipants.length + 1})`}
-                    </Button>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", pointerEvents: "auto" }}>
+                        {totalRemotes >= 1 && !hasActiveScreenShare && (
+                            <Tooltip title={layoutMode === "gallery" ? t("call_speaker_view", "Spotlight View") : t("call_gallery_view", "Gallery View")}>
+                                <IconButton
+                                    onClick={() => {
+                                        setPinnedPeerId(null);
+                                        setLayoutMode((prev) => (prev === "auto" ? "gallery" : "auto"));
+                                    }}
+                                    sx={{
+                                        bgcolor: layoutMode === "gallery" ? "#F2A900" : "rgba(0,0,0,0.65)",
+                                        color: layoutMode === "gallery" ? "#002F6C" : "white",
+                                        backdropFilter: "blur(8px)",
+                                        border: "1px solid rgba(255,255,255,0.18)",
+                                        "&:hover": { bgcolor: layoutMode === "gallery" ? "#d99800" : "rgba(0,0,0,0.85)" },
+                                    }}
+                                >
+                                    <GridViewIcon fontSize="small" />
+                                </IconButton>
+                            </Tooltip>
+                        )}
+
+                        <Tooltip title={t("call_device_settings", "Audio & Video Settings")}>
+                            <IconButton
+                                onClick={() => setSettingsOpen(true)}
+                                sx={{
+                                    bgcolor: "rgba(0,0,0,0.65)",
+                                    color: "white",
+                                    backdropFilter: "blur(8px)",
+                                    border: "1px solid rgba(255,255,255,0.18)",
+                                    "&:hover": { bgcolor: "rgba(0,0,0,0.85)" },
+                                }}
+                            >
+                                <SettingsIcon fontSize="small" />
+                            </IconButton>
+                        </Tooltip>
+
+                        <Button
+                            variant="contained"
+                            startIcon={<PeopleIcon sx={{ fontSize: { xs: 18, sm: 20 } }} />}
+                            onClick={() => setDrawerOpen(true)}
+                            sx={{
+                                bgcolor: "rgba(0,0,0,0.65)",
+                                color: "white",
+                                fontWeight: 800,
+                                borderRadius: 3,
+                                backdropFilter: "blur(8px)",
+                                border: "1px solid rgba(255,255,255,0.18)",
+                                fontSize: { xs: "0.8rem", sm: "0.875rem" },
+                                px: { xs: 1.3, sm: 2 },
+                                py: 0.6,
+                                "&:hover": { bgcolor: "rgba(0,0,0,0.85)" },
+                            }}
+                        >
+                            {isMobile
+                                ? `(${remoteParticipants.length + 1})`
+                                : `${t("call_participants_btn", "Participants")} (${remoteParticipants.length + 1})`}
+                        </Button>
+                    </Stack>
                 </Box>
 
-                {/* Autoplay Unblock Pill (when browser blocks remote audio playback) */}
+                {/* Autoplay Unblock Pill */}
                 {audioBlocked && (
                     <Box
                         sx={{
@@ -1979,8 +2375,9 @@ export const Calling: React.FC<{
                     </Box>
                 )}
 
-                {/* Priority Screen Sharing Stage Layout */}
-                {hasActiveScreenShare ? (
+                {/* ================= STAGE LAYOUT ENGINE ================= */}
+                {hasActiveScreenShare || isPinnedSpotlight ? (
+                    /* STAGE MODE: Screen Share OR Pinned Spotlight + Filmstrip */
                     <Box
                         sx={{
                             flex: 1,
@@ -2007,18 +2404,36 @@ export const Calling: React.FC<{
                                     isHostBadge={isActualHost}
                                     callType="video"
                                 />
+                            ) : remotePresenter ? (
+                                <ParticipantVideoTile
+                                    peerName={`${remotePresenter.peerName} (${t("call_sharing_screen", "Sharing Screen")})`}
+                                    peerRole={remotePresenter.peerRole}
+                                    stream={remotePresenter.stream}
+                                    isAudioMuted={remotePresenter.audioMuted}
+                                    isVideoEnabled
+                                    isScreenShare
+                                    isHostBadge={Boolean(remotePresenter.isHost || (roomHostId && remotePresenter.peerId.toLowerCase() === roomHostId))}
+                                    callType="video"
+                                    audioUnlockTick={audioUnlockTick}
+                                    selectedSpeakerId={selectedSpeakerId}
+                                    onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
+                                />
                             ) : (
-                                remotePresenter && (
+                                pinnedRemote && (
                                     <ParticipantVideoTile
-                                        peerName={`${remotePresenter.peerName} (${t("call_sharing_screen", "Sharing Screen")})`}
-                                        peerRole={remotePresenter.peerRole}
-                                        stream={remotePresenter.stream}
-                                        isAudioMuted={remotePresenter.audioMuted}
-                                        isVideoEnabled
-                                        isScreenShare
-                                        isHostBadge={Boolean(remotePresenter.isHost || (roomHostId && remotePresenter.peerId.toLowerCase() === roomHostId))}
-                                        callType="video"
+                                        peerName={pinnedRemote.peerName}
+                                        peerRole={pinnedRemote.peerRole}
+                                        stream={pinnedRemote.stream}
+                                        isAudioMuted={pinnedRemote.audioMuted}
+                                        isVideoEnabled={pinnedRemote.videoEnabled}
+                                        isPinned
+                                        onTogglePin={() => setPinnedPeerId(null)}
+                                        isSpeaking={activeSpeakerId === pinnedRemote.peerId.toLowerCase()}
+                                        isHostBadge={Boolean(pinnedRemote.isHost || (roomHostId && pinnedRemote.peerId.toLowerCase() === roomHostId))}
+                                        hasHandRaised={Boolean(raisedHands[pinnedRemote.peerId])}
+                                        callType={callType}
                                         audioUnlockTick={audioUnlockTick}
+                                        selectedSpeakerId={selectedSpeakerId}
                                         onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
                                     />
                                 )
@@ -2027,15 +2442,15 @@ export const Calling: React.FC<{
 
                         <Box
                             sx={{
-                                height: { xs: 100, sm: 120 },
+                                height: { xs: 98, sm: 118 },
                                 width: "100%",
                                 display: "flex",
                                 gap: 1.2,
                                 overflowX: "auto",
-                                py: 0.5,
+                                py: 0.4,
                             }}
                         >
-                            <Box sx={{ width: { xs: 120, sm: 150 }, flexShrink: 0, height: "100%" }}>
+                            <Box sx={{ width: { xs: 118, sm: 156 }, flexShrink: 0, height: "100%" }}>
                                 <ParticipantVideoTile
                                     peerName={user?.full_name || t("call_you_label", "You")}
                                     peerRole={user?.role || "MEMBER"}
@@ -2043,31 +2458,126 @@ export const Calling: React.FC<{
                                     isAudioMuted={audioMuted}
                                     isVideoEnabled={!videoMuted && callType === "video"}
                                     isLocal
+                                    compact
+                                    isSpeaking={activeSpeakerId === myUserIdLower}
                                     isHostBadge={isActualHost}
                                     callType={callType}
                                 />
                             </Box>
 
                             {remoteParticipants
-                                .filter((p) => p.peerId !== remotePresenter?.peerId)
+                                .filter((p) => {
+                                    if (remotePresenter) return p.peerId !== remotePresenter.peerId;
+                                    if (pinnedRemote) return p.peerId !== pinnedRemote.peerId;
+                                    return true;
+                                })
                                 .map((peer) => (
-                                    <Box key={peer.peerId} sx={{ width: { xs: 120, sm: 150 }, flexShrink: 0, height: "100%" }}>
+                                    <Box
+                                        key={peer.peerId}
+                                        onClick={() => {
+                                            if (!hasActiveScreenShare) setPinnedPeerId(peer.peerId);
+                                        }}
+                                        sx={{ width: { xs: 118, sm: 156 }, flexShrink: 0, height: "100%", cursor: !hasActiveScreenShare ? "pointer" : "default" }}
+                                    >
                                         <ParticipantVideoTile
                                             peerName={peer.peerName}
                                             peerRole={peer.peerRole}
                                             stream={peer.stream}
                                             isAudioMuted={peer.audioMuted}
                                             isVideoEnabled={peer.videoEnabled}
+                                            compact
+                                            isSpeaking={activeSpeakerId === peer.peerId.toLowerCase()}
                                             isHostBadge={Boolean(peer.isHost || (roomHostId && peer.peerId.toLowerCase() === roomHostId))}
                                             callType={callType}
                                             audioUnlockTick={audioUnlockTick}
+                                            selectedSpeakerId={selectedSpeakerId}
                                             onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
                                         />
                                     </Box>
                                 ))}
                         </Box>
                     </Box>
+                ) : isOneOnOneSpotlight ? (
+                    /* 1-ON-1 SPOTLIGHT: Full-stage Remote + Floating Corner Self-View PiP */
+                    <Box
+                        sx={{
+                            flex: 1,
+                            width: "100%",
+                            height: "100%",
+                            pt: "max(64px, env(safe-area-inset-top, 64px))",
+                            pb: "115px",
+                            px: { xs: 1, sm: 2 },
+                            position: "relative",
+                            display: "flex",
+                        }}
+                    >
+                        <Box sx={{ flex: 1, width: "100%", height: "100%", minHeight: 0 }}>
+                            <ParticipantVideoTile
+                                peerName={remoteParticipants[0].peerName}
+                                peerRole={remoteParticipants[0].peerRole}
+                                stream={remoteParticipants[0].stream}
+                                isAudioMuted={remoteParticipants[0].audioMuted}
+                                isVideoEnabled={remoteParticipants[0].videoEnabled}
+                                isSpeaking={activeSpeakerId === remoteParticipants[0].peerId.toLowerCase()}
+                                isHostBadge={Boolean(
+                                    remoteParticipants[0].isHost ||
+                                    (roomHostId && remoteParticipants[0].peerId.toLowerCase() === roomHostId)
+                                )}
+                                hasHandRaised={Boolean(raisedHands[remoteParticipants[0].peerId])}
+                                callType={callType}
+                                audioUnlockTick={audioUnlockTick}
+                                selectedSpeakerId={selectedSpeakerId}
+                                onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
+                            />
+                        </Box>
+
+                        {!hideSelfPip && (
+                            <Box
+                                onClick={() => setHideSelfPip(true)}
+                                sx={{
+                                    position: "absolute",
+                                    right: { xs: 16, sm: 28 },
+                                    bottom: { xs: 132, sm: 136 },
+                                    width: { xs: 108, sm: 180 },
+                                    height: { xs: 148, sm: 120 },
+                                    zIndex: 25,
+                                    cursor: "pointer",
+                                }}
+                            >
+                                <ParticipantVideoTile
+                                    peerName={user?.full_name || t("call_you_label", "You")}
+                                    peerRole={user?.role || "MEMBER"}
+                                    stream={localStream}
+                                    isAudioMuted={audioMuted}
+                                    isVideoEnabled={!videoMuted && callType === "video"}
+                                    isLocal
+                                    compact
+                                    isSpeaking={activeSpeakerId === myUserIdLower}
+                                    isHostBadge={isActualHost}
+                                    hasHandRaised={isHandRaised}
+                                    callType={callType}
+                                />
+                            </Box>
+                        )}
+                        {hideSelfPip && (
+                            <Chip
+                                label={t("call_show_self_pip", "Show Self")}
+                                size="small"
+                                onClick={() => setHideSelfPip(false)}
+                                sx={{
+                                    position: "absolute",
+                                    right: { xs: 16, sm: 28 },
+                                    bottom: { xs: 132, sm: 136 },
+                                    zIndex: 25,
+                                    bgcolor: "rgba(0,0,0,0.7)",
+                                    color: "white",
+                                    fontWeight: 800,
+                                }}
+                            />
+                        )}
+                    </Box>
                 ) : (
+                    /* SMART PROPORTIONAL GALLERY GRID */
                     <Box
                         sx={{
                             flex: 1,
@@ -2077,39 +2587,54 @@ export const Calling: React.FC<{
                             pb: "115px",
                             px: { xs: 1, sm: 2 },
                             display: "grid",
-                            gridTemplateColumns: gridTemplate,
-                            gap: 1.5,
-                            overflowY: "auto",
-                            alignItems: "center",
-                            justifyContent: "center",
+                            gridTemplateColumns: gridCfg.columns,
+                            gridTemplateRows: gridCfg.rows,
+                            gap: { xs: 1, sm: 1.5 },
+                            overflowY: gridCfg.rows === "auto" ? "auto" : "hidden",
+                            maxWidth: gridCfg.singleCentered ? 960 : "100%",
+                            mx: "auto",
                         }}
                     >
-                        <ParticipantVideoTile
-                            peerName={user?.full_name || t("call_you_label", "You")}
-                            peerRole={user?.role || "MEMBER"}
-                            stream={localStream}
-                            isAudioMuted={audioMuted}
-                            isVideoEnabled={!videoMuted && callType === "video"}
-                            isLocal
-                            isHostBadge={isActualHost}
-                            hasHandRaised={isHandRaised}
-                            callType={callType}
-                        />
+                        <Box sx={{ minHeight: gridCfg.rows === "auto" ? { xs: 180, sm: 220 } : 0, height: "100%" }}>
+                            <ParticipantVideoTile
+                                peerName={user?.full_name || t("call_you_label", "You")}
+                                peerRole={user?.role || "MEMBER"}
+                                stream={localStream}
+                                isAudioMuted={audioMuted}
+                                isVideoEnabled={!videoMuted && callType === "video"}
+                                isLocal
+                                isSpeaking={activeSpeakerId === myUserIdLower}
+                                isHostBadge={isActualHost}
+                                hasHandRaised={isHandRaised}
+                                callType={callType}
+                            />
+                        </Box>
 
                         {remoteParticipants.map((peer) => (
-                            <ParticipantVideoTile
+                            <Box
                                 key={peer.peerId}
-                                peerName={peer.peerName}
-                                peerRole={peer.peerRole}
-                                stream={peer.stream}
-                                isAudioMuted={peer.audioMuted}
-                                isVideoEnabled={peer.videoEnabled}
-                                isHostBadge={Boolean(peer.isHost || (roomHostId && peer.peerId.toLowerCase() === roomHostId))}
-                                hasHandRaised={Boolean(raisedHands[peer.peerId])}
-                                callType={callType}
-                                audioUnlockTick={audioUnlockTick}
-                                onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
-                            />
+                                sx={{ minHeight: gridCfg.rows === "auto" ? { xs: 180, sm: 220 } : 0, height: "100%" }}
+                            >
+                                <ParticipantVideoTile
+                                    peerName={peer.peerName}
+                                    peerRole={peer.peerRole}
+                                    stream={peer.stream}
+                                    isAudioMuted={peer.audioMuted}
+                                    isVideoEnabled={peer.videoEnabled}
+                                    isSpeaking={activeSpeakerId === peer.peerId.toLowerCase()}
+                                    onTogglePin={
+                                        totalRemotes >= 2
+                                            ? () => setPinnedPeerId((cur) => (cur === peer.peerId ? null : peer.peerId))
+                                            : undefined
+                                    }
+                                    isHostBadge={Boolean(peer.isHost || (roomHostId && peer.peerId.toLowerCase() === roomHostId))}
+                                    hasHandRaised={Boolean(raisedHands[peer.peerId])}
+                                    callType={callType}
+                                    audioUnlockTick={audioUnlockTick}
+                                    selectedSpeakerId={selectedSpeakerId}
+                                    onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
+                                />
+                            </Box>
                         ))}
                     </Box>
                 )}
@@ -2255,6 +2780,100 @@ export const Calling: React.FC<{
                     </Stack>
                 </Box>
 
+                {/* In-Call Audio / Video Device Switcher & Mic Meter Modal */}
+                <Dialog
+                    open={settingsOpen}
+                    onClose={() => setSettingsOpen(false)}
+                    maxWidth="xs"
+                    fullWidth
+                    sx={{ zIndex: 10003, "& .MuiDialog-paper": { borderRadius: 3.5, m: 2 } }}
+                >
+                    <DialogTitle sx={{ fontWeight: 900, display: "flex", alignItems: "center", gap: 1 }}>
+                        <SettingsIcon color="primary" />
+                        <span>{t("call_device_settings", "Audio & Video Settings")}</span>
+                    </DialogTitle>
+                    <DialogContent dividers>
+                        <Stack spacing={2.2}>
+                            <Box>
+                                <TextField
+                                    select
+                                    fullWidth
+                                    size="small"
+                                    label={t("call_select_mic", "Microphone")}
+                                    value={selectedMicId}
+                                    onChange={(e) => void handleSwitchMicrophone(e.target.value)}
+                                >
+                                    {audioInputs.map((d, idx) => (
+                                        <MenuItem key={d.deviceId || idx} value={d.deviceId}>
+                                            {d.label || `Microphone ${idx + 1}`}
+                                        </MenuItem>
+                                    ))}
+                                </TextField>
+
+                                <Box sx={{ mt: 1 }}>
+                                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: "block", mb: 0.4 }}>
+                                        {t("call_mic_input_level", "Microphone Input Level")}{audioMuted ? ` (${t("call_muted_badge", "Muted")})` : ""}
+                                    </Typography>
+                                    <LinearProgress
+                                        variant="determinate"
+                                        value={audioMuted ? 0 : micLevel}
+                                        color={micLevel > 10 ? "success" : "primary"}
+                                        sx={{ height: 8, borderRadius: 4 }}
+                                    />
+                                </Box>
+                            </Box>
+
+                            <TextField
+                                select
+                                fullWidth
+                                size="small"
+                                label={t("call_select_camera", "Camera")}
+                                value={selectedCamId}
+                                onChange={(e) => void handleSwitchCamera(e.target.value)}
+                            >
+                                {videoInputs.map((d, idx) => (
+                                    <MenuItem key={d.deviceId || idx} value={d.deviceId}>
+                                        {d.label || `Camera ${idx + 1}`}
+                                    </MenuItem>
+                                ))}
+                            </TextField>
+
+                            {audioOutputs.length > 0 && (
+                                <TextField
+                                    select
+                                    fullWidth
+                                    size="small"
+                                    label={t("call_select_speaker", "Speaker / Headphones")}
+                                    value={selectedSpeakerId}
+                                    onChange={(e) => setSelectedSpeakerId(e.target.value)}
+                                >
+                                    {audioOutputs.map((d, idx) => (
+                                        <MenuItem key={d.deviceId || idx} value={d.deviceId}>
+                                            {d.label || `Speaker ${idx + 1}`}
+                                        </MenuItem>
+                                    ))}
+                                </TextField>
+                            )}
+
+                            <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2.5 }}>
+                                <Typography variant="caption" sx={{ fontWeight: 800, display: "block" }}>
+                                    {t("call_network_diag_title", "Network & VPN Relay Status")}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    {hasDedicatedTurn
+                                        ? t("call_turn_dedicated_ok", "Dedicated encrypted TLS/TCP relay active for VPN & firewalls.")
+                                        : t("call_turn_fallback_note", "Using public relay fallback. Configure Cloudflare/Metered TURN on server for heavy VPN traffic.")}
+                                </Typography>
+                            </Paper>
+                        </Stack>
+                    </DialogContent>
+                    <DialogActions sx={{ p: 2 }}>
+                        <Button onClick={() => setSettingsOpen(false)} fullWidth variant="contained" sx={{ fontWeight: 800 }}>
+                            {t("done_btn", "Done")}
+                        </Button>
+                    </DialogActions>
+                </Dialog>
+
                 {/* Non-blocking Call Toast */}
                 <Snackbar
                     open={Boolean(callToast)}
@@ -2364,7 +2983,6 @@ export const Calling: React.FC<{
                         <Divider sx={{ mb: 2, borderColor: "rgba(255,255,255,0.15)" }} />
 
                         <List sx={{ flex: 1, overflowY: "auto", p: 0 }}>
-                            {/* Local Self Card */}
                             <Paper
                                 elevation={2}
                                 sx={{
@@ -2410,7 +3028,6 @@ export const Calling: React.FC<{
                                 </Stack>
                             </Paper>
 
-                            {/* Remote Participants */}
                             {remoteParticipants.map((peer) => {
                                 const peerLower = peer.peerId.toLowerCase();
                                 const peerIsHost = Boolean(peer.isHost || (roomHostId && peerLower === roomHostId));
@@ -2468,7 +3085,6 @@ export const Calling: React.FC<{
                                                 </Stack>
                                             </Stack>
 
-                                            {/* Host-Only Controls */}
                                             {isActualHost && !peerIsHost && (
                                                 <Stack direction="row" spacing={0.8} sx={{ pt: 0.8, borderTop: "1px solid rgba(255,255,255,0.08)", justifyContent: "flex-end", flexWrap: "wrap", gap: 0.6 }}>
                                                     <Tooltip
@@ -2781,14 +3397,12 @@ export const Calling: React.FC<{
                 </Stack>
             </Paper>
 
-            {/* Permissions & Alerts Setup Modal */}
             <AppPermissionsModal
                 open={openPermissionsModal}
                 onClose={() => setOpenPermissionsModal(false)}
                 onPermissionsUpdated={() => setPermError("")}
             />
 
-            {/* 1-on-1 Direct Call Modal */}
             <Dialog open={membersOpen} onClose={() => setMembersOpen(false)} maxWidth="xs" fullWidth>
                 <DialogTitle sx={{ fontWeight: 800 }}>{t("call_member_modal_title", "Call a Member")}</DialogTitle>
                 <DialogContent>
@@ -2828,7 +3442,6 @@ export const Calling: React.FC<{
                 </DialogContent>
             </Dialog>
 
-            {/* Selected Members Group Call Modal */}
             <Dialog
                 open={groupPickerOpen}
                 onClose={() => setGroupPickerOpen(false)}
