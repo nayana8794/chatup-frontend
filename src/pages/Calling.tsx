@@ -2528,16 +2528,17 @@ export const Calling: React.FC<{
                             />
                         </Box>
 
-                        {/* Floating Self-View Window (Does NOT disappear on accidental click!) */}
+                        {/* Floating Self-View Window (Mobile: Top Right to prevent Emoji overlap | Desktop: Bottom Right) */}
                         {!hideSelfPip ? (
                             <Box
                                 sx={{
                                     position: "absolute",
-                                    right: { xs: 14, sm: 24 },
-                                    bottom: { xs: 128, sm: 132 },
-                                    width: { xs: 112, sm: 180 },
-                                    height: { xs: 154, sm: 124 },
-                                    zIndex: 25,
+                                    top: { xs: "max(72px, calc(env(safe-area-inset-top, 14px) + 52px))", sm: "auto" },
+                                    right: { xs: 12, sm: 28 },
+                                    bottom: { xs: "auto", sm: 136 },
+                                    width: { xs: 104, sm: 180 },
+                                    height: { xs: 142, sm: 124 },
+                                    zIndex: 28,
                                     borderRadius: "16px",
                                     boxShadow: "0 12px 32px rgba(0,0,0,0.65)",
                                 }}
@@ -2555,7 +2556,6 @@ export const Calling: React.FC<{
                                     hasHandRaised={isHandRaised}
                                     callType={callType}
                                 />
-                                {/* Optional explicit minimize button */}
                                 <Tooltip title={t("call_hide_self_view", "Minimize Self View")}>
                                     <IconButton
                                         size="small"
@@ -2567,13 +2567,14 @@ export const Calling: React.FC<{
                                             position: "absolute",
                                             top: 6,
                                             right: 6,
-                                            bgcolor: "rgba(0,0,0,0.65)",
+                                            bgcolor: "rgba(0,0,0,0.7)",
                                             color: "white",
                                             width: 22,
                                             height: 22,
                                             p: 0,
+                                            zIndex: 30,
                                             backdropFilter: "blur(4px)",
-                                            "&:hover": { bgcolor: "rgba(0,0,0,0.9)" },
+                                            "&:hover": { bgcolor: "rgba(0,0,0,0.95)" },
                                         }}
                                     >
                                         <CloseIcon sx={{ fontSize: 13 }} />
@@ -2581,7 +2582,7 @@ export const Calling: React.FC<{
                                 </Tooltip>
                             </Box>
                         ) : (
-                            /* Re-open Self View Button with high zIndex & explicit pointerEvents */
+                            /* Re-open Self View Button (Mobile: Top Right | Desktop: Bottom Right) */
                             <Button
                                 size="small"
                                 variant="contained"
@@ -2589,8 +2590,9 @@ export const Calling: React.FC<{
                                 onClick={() => setHideSelfPip(false)}
                                 sx={{
                                     position: "absolute",
-                                    right: { xs: 14, sm: 28 },
-                                    bottom: { xs: 132, sm: 136 },
+                                    top: { xs: "max(72px, calc(env(safe-area-inset-top, 14px) + 52px))", sm: "auto" },
+                                    right: { xs: 12, sm: 28 },
+                                    bottom: { xs: "auto", sm: 136 },
                                     zIndex: 35,
                                     pointerEvents: "auto",
                                     bgcolor: "rgba(0, 47, 108, 0.95)",
@@ -2598,14 +2600,14 @@ export const Calling: React.FC<{
                                     color: "#F2A900",
                                     fontWeight: 900,
                                     borderRadius: 3,
-                                    fontSize: "0.78rem",
+                                    fontSize: "0.76rem",
                                     textTransform: "none",
                                     backdropFilter: "blur(8px)",
                                     boxShadow: "0 6px 20px rgba(0,0,0,0.65)",
                                     "&:hover": { bgcolor: "#001a3d" },
                                 }}
                             >
-                                {t("call_show_self_pip", "Show Self View")}
+                                {t("call_show_self_pip", "Show Self")}
                             </Button>
                         )}
                     </Box>
