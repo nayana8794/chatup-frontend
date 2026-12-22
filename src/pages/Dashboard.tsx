@@ -61,6 +61,7 @@ import CardMembershipIcon from "@mui/icons-material/CardMembership";
 import PaletteIcon from "@mui/icons-material/Palette";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import MarkEmailUnreadIcon from "@mui/icons-material/MarkEmailUnread";
+import SecurityIcon from "@mui/icons-material/Security";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../theme/ThemeContext";
@@ -83,6 +84,7 @@ import { IncomingCallModal } from "../components/IncomingCallModal";
 import { DigitalMembershipCardModal } from "../components/DigitalMembershipCardModal";
 import { ClubBrandingModal } from "../components/ClubBrandingModal";
 import { MySubscriptionModal } from "../components/MySubscriptionModal";
+import { AppPermissionsModal } from "../components/AppPermissionsModal";
 import apiClient from "../api/client";
 import { playNotificationChime } from "../utils/sound";
 
@@ -118,6 +120,13 @@ interface ActiveCallInfo {
 const parseEventDate = (dateStr: string) => {
     if (!dateStr) return new Date();
     return new Date(dateStr.endsWith("Z") ? dateStr : dateStr + "Z");
+};
+
+const checkNeedsPermissionSetup = (): boolean => {
+    if (typeof window === "undefined") return false;
+    const notifMissing = "Notification" in window && Notification.permission !== "granted";
+    const cookiesBlocked = !navigator.cookieEnabled;
+    return notifMissing || cookiesBlocked;
 };
 
 export const Dashboard: React.FC = () => {
@@ -167,6 +176,8 @@ export const Dashboard: React.FC = () => {
     const [openCardModal, setOpenCardModal] = useState(false);
     const [openBrandingModal, setOpenBrandingModal] = useState(false);
     const [openSubModal, setOpenSubModal] = useState(false);
+    const [openPermissionsModal, setOpenPermissionsModal] = useState(false);
+    const [needsPermissionSetup, setNeedsPermissionSetup] = useState<boolean>(checkNeedsPermissionSetup);
 
     const [callingRoomId, setCallingRoomId] = useState<string | undefined>(undefined);
     const [callingType, setCallingType] = useState<"video" | "audio">("video");
@@ -182,6 +193,15 @@ export const Dashboard: React.FC = () => {
     useEffect(() => {
         window.scrollTo(0, 0);
     }, [currentView]);
+
+    const refreshPermissionDot = useCallback(() => {
+        setNeedsPermissionSetup(checkNeedsPermissionSetup());
+    }, []);
+
+    useEffect(() => {
+        window.addEventListener("focus", refreshPermissionDot);
+        return () => window.removeEventListener("focus", refreshPermissionDot);
+    }, [refreshPermissionDot]);
 
     const checkActiveCall = useCallback(async () => {
         if (isSuperAdmin) return;
@@ -630,6 +650,28 @@ export const Dashboard: React.FC = () => {
                                 <MenuItem value="de">DE</MenuItem>
                             </Select>
 
+                            <Tooltip title={t("perm_modal_title", "Permissions & Alerts Setup")}>
+                                <IconButton
+                                    onClick={() => setOpenPermissionsModal(true)}
+                                    color="inherit"
+                                    size="small"
+                                    sx={{
+                                        bgcolor: "rgba(255,255,255,0.12)",
+                                        "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
+                                        p: 0.7,
+                                    }}
+                                >
+                                    <Badge
+                                        variant="dot"
+                                        color="warning"
+                                        invisible={!needsPermissionSetup}
+                                        overlap="circular"
+                                    >
+                                        <NotificationsActiveIcon fontSize="small" />
+                                    </Badge>
+                                </IconButton>
+                            </Tooltip>
+
                             <Tooltip title={mode === "dark" ? t("light_mode") : t("dark_mode")}>
                                 <IconButton
                                     onClick={toggleColorMode}
@@ -967,7 +1009,7 @@ export const Dashboard: React.FC = () => {
                                 </Card>
                             </Box>
 
-                            {/* Super Admin Action Cards (3-Card Symmetrical Bento Grid with Pilot Inquiries) */}
+                            {/* Super Admin Action Cards */}
                             <Box
                                 sx={{
                                     display: "grid",
@@ -1065,8 +1107,8 @@ export const Dashboard: React.FC = () => {
                                                 </Typography>
                                                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                                                     {newPilotInquiriesCount > 0
-                                                        ? `${newPilotInquiriesCount} ${t("status_new", "New")} • ${t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}`
-                                                        : t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from chatup.fi")}
+                                                        ? `${newPilotInquiriesCount} ${t("status_new", "New")} • ${t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from heimodesk.fi")}`
+                                                        : t("admin_pilot_inbox_subtitle", "Review incoming free pilot requests from heimodesk.fi")}
                                                 </Typography>
                                             </Box>
                                         </Box>
@@ -1565,6 +1607,34 @@ export const Dashboard: React.FC = () => {
                         </ListItemButton>
                     )}
 
+                    {/* App Permissions & Alerts Setup */}
+                    <ListItemButton
+                        onClick={() => {
+                            setMobileDrawerOpen(false);
+                            setOpenPermissionsModal(true);
+                        }}
+                        sx={{ py: 1.5, borderRadius: 2.5, mb: 1, bgcolor: "background.paper" }}
+                    >
+                        <ListItemIcon>
+                            <Badge variant="dot" color="warning" invisible={!needsPermissionSetup} overlap="circular">
+                                <SecurityIcon sx={{ color: "#F2A900", fontSize: 28 }} />
+                            </Badge>
+                        </ListItemIcon>
+                        <ListItemText
+                            primary={
+                                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                                    <Typography sx={{ fontWeight: 800 }}>
+                                        {t("perm_modal_title", "Permissions & Alerts Setup")}
+                                    </Typography>
+                                    {needsPermissionSetup && (
+                                        <Chip label={t("perm_action_needed", "Check")} size="small" color="warning" sx={{ height: 20, fontSize: "0.68rem", fontWeight: 900 }} />
+                                    )}
+                                </Stack>
+                            }
+                            secondary={t("perm_drawer_desc", "Notifications, Mic, Camera & Cookies")}
+                        />
+                    </ListItemButton>
+
                     {!isSuperAdmin && isPresident && (
                         <ListItemButton
                             onClick={() => {
@@ -1733,6 +1803,11 @@ export const Dashboard: React.FC = () => {
             </Drawer>
 
             {/* Modals */}
+            <AppPermissionsModal
+                open={openPermissionsModal}
+                onClose={() => setOpenPermissionsModal(false)}
+                onPermissionsUpdated={refreshPermissionDot}
+            />
             <DigitalMembershipCardModal open={openCardModal} onClose={() => setOpenCardModal(false)} />
             {!isSuperAdmin && isPresident && (
                 <ClubBrandingModal
