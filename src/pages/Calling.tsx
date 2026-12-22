@@ -57,6 +57,7 @@ import SecurityIcon from "@mui/icons-material/Security";
 import SettingsIcon from "@mui/icons-material/Settings";
 import GridViewIcon from "@mui/icons-material/GridView";
 import PushPinIcon from "@mui/icons-material/PushPin";
+import CloseIcon from "@mui/icons-material/Close";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
@@ -1039,8 +1040,6 @@ export const Calling: React.FC<{
             });
         }
 
-        // Ensure SDP ALWAYS includes audio/video m-lines even if laptop webcam/mic failed or is muted,
-        // so this participant still receives remote video & voice seamlessly!
         if (!hasLocalAudio) {
             try { pc.addTransceiver("audio", { direction: "recvonly" }); } catch { }
         }
@@ -1179,7 +1178,6 @@ export const Calling: React.FC<{
             });
             return { stream: st, gotVideo: wantVideo && st.getVideoTracks().length > 0 };
         } catch {
-            // Fallback 1: Relaxed video constraints (handles laptop/external USB webcams cleanly)
             if (wantVideo) {
                 try {
                     const st = await navigator.mediaDevices.getUserMedia({
@@ -1189,7 +1187,6 @@ export const Calling: React.FC<{
                     return { stream: st, gotVideo: st.getVideoTracks().length > 0 };
                 } catch { }
             }
-            // Fallback 2: Audio-only
             const st = await navigator.mediaDevices.getUserMedia({ audio: true });
             return {
                 stream: st,
@@ -2410,7 +2407,7 @@ export const Calling: React.FC<{
                                     peerRole={remotePresenter.peerRole}
                                     stream={remotePresenter.stream}
                                     isAudioMuted={remotePresenter.audioMuted}
-                                    isVideoEnabled
+                                    isVideoEnabled={remotePresenter.videoEnabled}
                                     isScreenShare
                                     isHostBadge={Boolean(remotePresenter.isHost || (roomHostId && remotePresenter.peerId.toLowerCase() === roomHostId))}
                                     callType="video"
@@ -2531,17 +2528,18 @@ export const Calling: React.FC<{
                             />
                         </Box>
 
-                        {!hideSelfPip && (
+                        {/* Floating Self-View Window (Does NOT disappear on accidental click!) */}
+                        {!hideSelfPip ? (
                             <Box
-                                onClick={() => setHideSelfPip(true)}
                                 sx={{
                                     position: "absolute",
-                                    right: { xs: 16, sm: 28 },
-                                    bottom: { xs: 132, sm: 136 },
-                                    width: { xs: 108, sm: 180 },
-                                    height: { xs: 148, sm: 120 },
+                                    right: { xs: 14, sm: 24 },
+                                    bottom: { xs: 128, sm: 132 },
+                                    width: { xs: 112, sm: 180 },
+                                    height: { xs: 154, sm: 124 },
                                     zIndex: 25,
-                                    cursor: "pointer",
+                                    borderRadius: "16px",
+                                    boxShadow: "0 12px 32px rgba(0,0,0,0.65)",
                                 }}
                             >
                                 <ParticipantVideoTile
@@ -2557,23 +2555,57 @@ export const Calling: React.FC<{
                                     hasHandRaised={isHandRaised}
                                     callType={callType}
                                 />
+                                {/* Optional explicit minimize button */}
+                                <Tooltip title={t("call_hide_self_view", "Minimize Self View")}>
+                                    <IconButton
+                                        size="small"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setHideSelfPip(true);
+                                        }}
+                                        sx={{
+                                            position: "absolute",
+                                            top: 6,
+                                            right: 6,
+                                            bgcolor: "rgba(0,0,0,0.65)",
+                                            color: "white",
+                                            width: 22,
+                                            height: 22,
+                                            p: 0,
+                                            backdropFilter: "blur(4px)",
+                                            "&:hover": { bgcolor: "rgba(0,0,0,0.9)" },
+                                        }}
+                                    >
+                                        <CloseIcon sx={{ fontSize: 13 }} />
+                                    </IconButton>
+                                </Tooltip>
                             </Box>
-                        )}
-                        {hideSelfPip && (
-                            <Chip
-                                label={t("call_show_self_pip", "Show Self")}
+                        ) : (
+                            /* Re-open Self View Button */
+                            <Button
                                 size="small"
+                                variant="contained"
+                                startIcon={<VideocamIcon sx={{ fontSize: 16 }} />}
                                 onClick={() => setHideSelfPip(false)}
                                 sx={{
                                     position: "absolute",
-                                    right: { xs: 16, sm: 28 },
-                                    bottom: { xs: 132, sm: 136 },
+                                    right: { xs: 14, sm: 24 },
+                                    bottom: { xs: 128, sm: 132 },
                                     zIndex: 25,
-                                    bgcolor: "rgba(0,0,0,0.7)",
-                                    color: "white",
-                                    fontWeight: 800,
+                                    bgcolor: "rgba(0, 47, 108, 0.88)",
+                                    border: "1.5px solid #F2A900",
+                                    color: "#F2A900",
+                                    fontWeight: 900,
+                                    borderRadius: 3,
+                                    fontSize: "0.78rem",
+                                    textTransform: "none",
+                                    backdropFilter: "blur(8px)",
+                                    boxShadow: "0 6px 18px rgba(0,0,0,0.5)",
+                                    "&:hover": { bgcolor: "#001a3d" },
                                 }}
-                            />
+                            >
+                                {t("call_show_self_pip", "Show Self View")}
+                            </Button>
                         )}
                     </Box>
                 ) : (
@@ -2686,7 +2718,7 @@ export const Calling: React.FC<{
                                     py: 0.4,
                                     borderRadius: 6,
                                     backdropFilter: "blur(8px)",
-                                    border: "1px solid rgba(255,255,255,0.15)",
+                                    border: "1.5px solid rgba(255,255,255,0.15)",
                                 }}
                             >
                                 {["👍", "❤️", "👏", "😂"].map((emoji) => (
