@@ -17,6 +17,10 @@ import {
     DialogActions,
     Tabs,
     Tab,
+    FormControlLabel,
+    Switch,
+    Alert,
+    Tooltip,
     useMediaQuery,
     useTheme,
 } from "@mui/material";
@@ -25,12 +29,20 @@ import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 import CloseIcon from "@mui/icons-material/Close";
 import PublicIcon from "@mui/icons-material/Public";
 import PersonIcon from "@mui/icons-material/Person";
+import SettingsIcon from "@mui/icons-material/Settings";
+import ShareLocationIcon from "@mui/icons-material/ShareLocation";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
 import apiClient from "../api/client";
 import { PostCard, type SocialPostData } from "../components/social/PostCard";
 import { resolveMediaUrl } from "../utils/media";
+
+interface SocialFeedSettingsData {
+    share_with_district: boolean;
+    district_name?: string | null;
+    can_manage: boolean;
+}
 
 export const SocialFeed: React.FC<{ onBack?: () => void; inline?: boolean; limit?: number }> = ({
     onBack,
@@ -45,8 +57,16 @@ export const SocialFeed: React.FC<{ onBack?: () => void; inline?: boolean; limit
 
     const [posts, setPosts] = useState<SocialPostData[]>([]);
     const [loading, setLoading] = useState(true);
-
     const [wallTab, setWallTab] = useState<"COMMUNITY" | "MY_POSTS">("COMMUNITY");
+
+    // President District Sharing Settings
+    const [feedSettings, setFeedSettings] = useState<SocialFeedSettingsData>({
+        share_with_district: false,
+        district_name: null,
+        can_manage: false,
+    });
+    const [openSettingsModal, setOpenSettingsModal] = useState(false);
+    const [savingSettings, setSavingSettings] = useState(false);
 
     // Modal states
     const [openPostModal, setOpenPostModal] = useState(false);
@@ -55,11 +75,18 @@ export const SocialFeed: React.FC<{ onBack?: () => void; inline?: boolean; limit
     const [uploadedImages, setUploadedImages] = useState<string[]>([]);
     const [uploading, setUploading] = useState(false);
 
+    const fetchSettings = useCallback(async () => {
+        try {
+            const res = await apiClient.get<SocialFeedSettingsData>("/social/settings");
+            setFeedSettings(res.data);
+        } catch { }
+    }, []);
+
     const fetchPosts = useCallback(
         async (isSilent = false) => {
             try {
                 if (!isSilent) setLoading(true);
-                const res = await apiClient.get("/social/posts");
+                const res = await apiClient.get<SocialPostData[]>("/social/posts");
                 const data = limit ? res.data.slice(0, limit) : res.data;
                 setPosts(data);
             } catch (err) {
@@ -73,7 +100,8 @@ export const SocialFeed: React.FC<{ onBack?: () => void; inline?: boolean; limit
 
     useEffect(() => {
         fetchPosts(false);
-    }, [fetchPosts]);
+        fetchSettings();
+    }, [fetchPosts, fetchSettings]);
 
     useEffect(() => {
         if (
@@ -81,13 +109,31 @@ export const SocialFeed: React.FC<{ onBack?: () => void; inline?: boolean; limit
             lastEvent?.type === "SOCIAL_POST_UPDATED" ||
             lastEvent?.type === "SOCIAL_POST_DELETED" ||
             lastEvent?.type === "SOCIAL_POST_LIKED" ||
-            lastEvent?.type === "SOCIAL_POST_COMMENTED"
+            lastEvent?.type === "SOCIAL_POST_COMMENTED" ||
+            lastEvent?.type === "SOCIAL_FEED_SETTINGS_UPDATED"
         ) {
             fetchPosts(true);
+            if (lastEvent?.type === "SOCIAL_FEED_SETTINGS_UPDATED") {
+                fetchSettings();
+            }
         }
-    }, [lastEvent, fetchPosts]);
+    }, [lastEvent, fetchPosts, fetchSettings]);
 
-    // Mobile-safe file upload: client.ts automatically removes Content-Type for correct boundary
+    const handleToggleDistrictSharing = async (enabled: boolean) => {
+        setSavingSettings(true);
+        try {
+            const res = await apiClient.post<SocialFeedSettingsData>("/social/settings", {
+                share_with_district: enabled,
+            });
+            setFeedSettings(res.data);
+            fetchPosts(true);
+        } catch (err: any) {
+            alert(err.response?.data?.detail || "Failed to update social feed settings");
+        } finally {
+            setSavingSettings(false);
+        }
+    };
+
     const handleFilesSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
         if (!files || files.length === 0) return;
@@ -289,35 +335,55 @@ export const SocialFeed: React.FC<{ onBack?: () => void; inline?: boolean; limit
                 </Paper>
             )}
 
-            {/* Full-width Balanced Tabs for Mobile & Desktop */}
-            <Tabs
-                value={wallTab}
-                onChange={(_, val) => setWallTab(val)}
-                variant={isMobile ? "fullWidth" : "standard"}
+            {/* Tabs Header Row with President Settings Button */}
+            <Box
                 sx={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
                     mb: 2.5,
                     borderBottom: 1,
                     borderColor: "divider",
-                    "& .MuiTab-root": {
-                        fontWeight: 800,
-                        fontSize: { xs: "0.82rem", sm: "0.95rem" },
-                        minHeight: 48,
-                    },
                 }}
             >
-                <Tab
-                    icon={<PublicIcon fontSize="small" />}
-                    iconPosition="start"
-                    label={`${t("community_feed_tab", "Club Community Feed")} (${posts.length})`}
-                    value="COMMUNITY"
-                />
-                <Tab
-                    icon={<PersonIcon fontSize="small" />}
-                    iconPosition="start"
-                    label={`${t("my_posts_tab", "My Posts")} (${myPostsCount})`}
-                    value="MY_POSTS"
-                />
-            </Tabs>
+                <Tabs
+                    value={wallTab}
+                    onChange={(_, val) => setWallTab(val)}
+                    variant={isMobile ? "standard" : "standard"}
+                    sx={{
+                        "& .MuiTab-root": {
+                            fontWeight: 800,
+                            fontSize: { xs: "0.82rem", sm: "0.95rem" },
+                            minHeight: 48,
+                        },
+                    }}
+                >
+                    <Tab
+                        icon={<PublicIcon fontSize="small" />}
+                        iconPosition="start"
+                        label={`${t("community_feed_tab", "Club Community Feed")} (${posts.length})`}
+                        value="COMMUNITY"
+                    />
+                    <Tab
+                        icon={<PersonIcon fontSize="small" />}
+                        iconPosition="start"
+                        label={`${t("my_posts_tab", "My Posts")} (${myPostsCount})`}
+                        value="MY_POSTS"
+                    />
+                </Tabs>
+
+                {feedSettings.can_manage && (
+                    <Tooltip title="Social Wall District Settings">
+                        <IconButton
+                            size="small"
+                            onClick={() => setOpenSettingsModal(true)}
+                            sx={{ color: feedSettings.share_with_district ? "#002F6C" : "text.secondary" }}
+                        >
+                            <SettingsIcon fontSize="small" />
+                        </IconButton>
+                    </Tooltip>
+                )}
+            </Box>
 
             {/* Posts Stream */}
             {loading ? (
@@ -358,6 +424,59 @@ export const SocialFeed: React.FC<{ onBack?: () => void; inline?: boolean; limit
                     ))}
                 </Box>
             )}
+
+            {/* President District Sharing Settings Modal */}
+            <Dialog
+                open={openSettingsModal}
+                onClose={() => setOpenSettingsModal(false)}
+                maxWidth="xs"
+                fullWidth
+                sx={{ "& .MuiDialog-paper": { borderRadius: 3.5, m: 2 } }}
+            >
+                <DialogTitle sx={{ fontWeight: 900, display: "flex", alignItems: "center", gap: 1 }}>
+                    <ShareLocationIcon color="primary" />
+                    <span>Social Wall Privacy & Sharing</span>
+                </DialogTitle>
+                <DialogContent dividers>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        By default, your club wall posts are strictly confidential and visible only to your own club members.
+                    </Typography>
+
+                    {feedSettings.district_name ? (
+                        <Paper variant="outlined" sx={{ p: 2, borderRadius: 2.5, bgcolor: "action.hover" }}>
+                            <FormControlLabel
+                                control={
+                                    <Switch
+                                        checked={feedSettings.share_with_district}
+                                        disabled={savingSettings}
+                                        onChange={(e) => void handleToggleDistrictSharing(e.target.checked)}
+                                        color="primary"
+                                    />
+                                }
+                                label={
+                                    <Box sx={{ ml: 0.5 }}>
+                                        <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                                            Share Wall with Sibling Clubs
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                                            Visible to clubs in your district (<b>{feedSettings.district_name}</b>) who also enable this.
+                                        </Typography>
+                                    </Box>
+                                }
+                            />
+                        </Paper>
+                    ) : (
+                        <Alert severity="info" sx={{ borderRadius: 2.5 }}>
+                            Your club has no district assigned. Wall posts remain 100% private to your club members.
+                        </Alert>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ p: 2 }}>
+                    <Button onClick={() => setOpenSettingsModal(false)} variant="contained" fullWidth sx={{ fontWeight: 800 }}>
+                        Done
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             {/* Modal: Create / Edit Post with Multiple Thumbnails */}
             <Dialog
