@@ -16,11 +16,83 @@ import { PushNotificationPrompt } from "./components/PushNotificationPrompt";
 import { subscribeToPushNotifications } from "./utils/pushManager";
 import apiClient from "./api/client";
 
+// ================= GEO-IP DOMAIN ROUTER =================
+// Finland -> www.heimodesk.fi | Rest of the World -> www.heimodesk.com
+const checkAndRouteDomain = () => {
+  if (typeof window === "undefined") return;
+
+  const hostname = window.location.hostname.toLowerCase();
+
+  // Skip local development and Vercel preview URLs
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname.endsWith(".vercel.app")
+  ) {
+    return;
+  }
+
+  const isFinlandDomain = hostname === "heimodesk.fi" || hostname === "www.heimodesk.fi";
+  const isGlobalDomain = hostname === "heimodesk.com" || hostname === "www.heimodesk.com";
+
+  // Only route if user is on one of our official production domains
+  if (!isFinlandDomain && !isGlobalDomain) return;
+
+  // Lightweight cached Geo lookup
+  const cachedCountry = sessionStorage.getItem("__heimodesk_geo_country__");
+
+  const evaluateAndRedirect = (countryCode: string) => {
+    const isFinlandUser = countryCode === "FI";
+    const currentFullUrl = window.location.href;
+
+    if (isFinlandUser && isGlobalDomain) {
+      const targetUrl = currentFullUrl.replace(/www\.heimodesk\.com|heimodesk\.com/i, "www.heimodesk.fi");
+      if (targetUrl !== currentFullUrl) {
+        window.location.replace(targetUrl);
+      }
+    } else if (!isFinlandUser && countryCode && isFinlandDomain) {
+      const targetUrl = currentFullUrl.replace(/www\.heimodesk\.fi|heimodesk\.fi/i, "www.heimodesk.com");
+      if (targetUrl !== currentFullUrl) {
+        window.location.replace(targetUrl);
+      }
+    }
+  };
+
+  if (cachedCountry) {
+    evaluateAndRedirect(cachedCountry);
+  } else {
+    // Fast CDN-backed country detector
+    fetch("https://ipapi.co/country/", { cache: "force-cache" })
+      .then((res) => res.text())
+      .then((countryText) => {
+        const clean = (countryText || "").trim().toUpperCase();
+        if (clean && clean.length === 2) {
+          sessionStorage.setItem("__heimodesk_geo_country__", clean);
+          evaluateAndRedirect(clean);
+        }
+      })
+      .catch(() => {
+        // Fallback: Check user's browser language / timezone if IP lookup blocked
+        try {
+          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+          if (tz.includes("Helsinki") && isGlobalDomain) {
+            window.location.replace(window.location.href.replace(/www\.heimodesk\.com|heimodesk\.com/i, "www.heimodesk.fi"));
+          }
+        } catch { }
+      });
+  }
+};
+
 const AppContent: React.FC = () => {
   const { user } = useAuth();
   const { i18n } = useTranslation();
   const [activeCallRoomId, setActiveCallRoomId] = useState<string | null>(null);
   const [activeCallType, setActiveCallType] = useState<"video" | "audio">("video");
+
+  // Run Geo-Domain router on startup
+  useEffect(() => {
+    checkAndRouteDomain();
+  }, []);
 
   // Detect if app is running as an installed PWA on iOS, Android, or Desktop
   const isInstalledPWA =
