@@ -45,12 +45,14 @@ import PanToolIcon from "@mui/icons-material/PanTool";
 import PanToolOutlinedIcon from "@mui/icons-material/PanToolOutlined";
 import PeopleIcon from "@mui/icons-material/People";
 import VolumeOffIcon from "@mui/icons-material/VolumeOff";
+import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import PersonRemoveIcon from "@mui/icons-material/PersonRemove";
 import MeetingRoomIcon from "@mui/icons-material/MeetingRoom";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import PresentToAllIcon from "@mui/icons-material/PresentToAll";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
+import SecurityIcon from "@mui/icons-material/Security";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
 import { useRealtime } from "../context/useRealtime";
@@ -63,6 +65,7 @@ import {
 import apiClient from "../api/client";
 import { SECURE_WS_URL } from "../config";
 import { MemberPickerBox, type DirectoryMember } from "../components/MemberPickerBox";
+import { AppPermissionsModal } from "../components/AppPermissionsModal";
 
 interface RemoteParticipant {
     peerId: string;
@@ -92,23 +95,25 @@ const pulseRing = keyframes`
   100% { transform: scale(0.95); opacity: 0.8; box-shadow: 0 0 0 0 rgba(242, 169, 0, 0); }
 `;
 
-const RTC_CONFIG: RTCConfiguration = {
+const DEFAULT_RTC_CONFIG: RTCConfiguration = {
     iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
         { urls: "stun:stun1.l.google.com:19302" },
-        { urls: "stun:stun2.l.google.com:19302" },
+        { urls: "stun:stun.cloudflare.com:3478" },
         {
-            urls: "turn:openrelay.metered.ca:80",
-            username: "openrelayproject",
-            credential: "openrelayproject",
-        },
-        {
-            urls: "turn:openrelay.metered.ca:443",
+            urls: [
+                "turn:openrelay.metered.ca:80",
+                "turn:openrelay.metered.ca:80?transport=tcp",
+                "turn:openrelay.metered.ca:443",
+                "turn:openrelay.metered.ca:443?transport=tcp",
+                "turns:openrelay.metered.ca:443?transport=tcp",
+            ],
             username: "openrelayproject",
             credential: "openrelayproject",
         },
     ],
     iceCandidatePoolSize: 10,
+    iceTransportPolicy: "all",
 };
 
 const OFFICER_ROLES = [
@@ -136,6 +141,8 @@ const ParticipantVideoTile: React.FC<{
     isScreenShare?: boolean;
     isHostBadge?: boolean;
     callType?: "video" | "audio";
+    audioUnlockTick?: number;
+    onAudioAutoplayBlocked?: () => void;
 }> = ({
     peerName,
     peerRole,
@@ -147,9 +154,13 @@ const ParticipantVideoTile: React.FC<{
     isScreenShare = false,
     isHostBadge = false,
     callType = "video",
+    audioUnlockTick = 0,
+    onAudioAutoplayBlocked,
 }) => {
         const { t } = useTranslation();
         const videoRef = useRef<HTMLVideoElement>(null);
+        const audioRef = useRef<HTMLAudioElement>(null);
+        const [, setTrackTick] = useState(0);
 
         const hasLiveVideoTrack = Boolean(
             stream &&
@@ -159,16 +170,49 @@ const ParticipantVideoTile: React.FC<{
 
         const showVideo = isScreenShare || (callType === "video" && isVideoEnabled && hasLiveVideoTrack);
 
+        // Listen for stream track changes so Avatar <-> Video transitions never miss a track
+        useEffect(() => {
+            if (!stream) return;
+            const bump = () => setTrackTick((n) => n + 1);
+            stream.addEventListener("addtrack", bump);
+            stream.addEventListener("removetrack", bump);
+            stream.getTracks().forEach((tr) => {
+                tr.addEventListener("unmute", bump);
+                tr.addEventListener("ended", bump);
+            });
+            return () => {
+                stream.removeEventListener("addtrack", bump);
+                stream.removeEventListener("removetrack", bump);
+                stream.getTracks().forEach((tr) => {
+                    tr.removeEventListener("unmute", bump);
+                    tr.removeEventListener("ended", bump);
+                });
+            };
+        }, [stream]);
+
+        // ALWAYS bind remote audio tracks independently of showVideo so voice works even when camera is off!
+        useEffect(() => {
+            const audioEl = audioRef.current;
+            if (isLocal || !audioEl || !stream) return;
+
+            const audioTracks = stream.getAudioTracks();
+            if (audioTracks.length === 0) return;
+
+            audioEl.srcObject = new MediaStream(audioTracks);
+            audioEl.muted = false;
+            audioEl.volume = 1.0;
+            audioEl.play().catch(() => {
+                onAudioAutoplayBlocked?.();
+            });
+        }, [stream, isLocal, audioUnlockTick, onAudioAutoplayBlocked]);
+
         const tryPlayVideo = useCallback(() => {
             const video = videoRef.current;
             if (!video) return;
-            video.play().catch(() => {
-                // Fallback if mobile browser autoplay blocks unmuted video element
-                if (!video.muted) {
-                    video.muted = true;
-                    video.play().catch(() => { });
-                }
-            });
+            // Always mute <video> because remote audio plays reliably via dedicated <audio>
+            video.muted = true;
+            video.defaultMuted = true;
+            video.play().catch(() => { });
         }, []);
 
         useEffect(() => {
@@ -176,24 +220,10 @@ const ParticipantVideoTile: React.FC<{
             if (!video || !stream || !showVideo) return;
 
             video.srcObject = stream;
-            if (isLocal && !isScreenShare) {
-                video.muted = true;
-                video.defaultMuted = true;
-            }
             video.setAttribute("playsinline", "true");
             video.setAttribute("webkit-playsinline", "true");
-
             tryPlayVideo();
-
-            const handleAddTrack = () => {
-                video.srcObject = stream;
-                tryPlayVideo();
-            };
-            stream.addEventListener("addtrack", handleAddTrack);
-            return () => {
-                stream.removeEventListener("addtrack", handleAddTrack);
-            };
-        }, [stream, isLocal, isScreenShare, showVideo, tryPlayVideo]);
+        }, [stream, showVideo, tryPlayVideo]);
 
         return (
             <Box
@@ -211,12 +241,15 @@ const ParticipantVideoTile: React.FC<{
                     justifyContent: "center",
                 }}
             >
+                {/* Dedicated Remote Audio Element (always active regardless of video/avatar state) */}
+                {!isLocal && <audio ref={audioRef} autoPlay playsInline style={{ display: "none" }} />}
+
                 {showVideo ? (
                     <video
                         ref={videoRef}
                         autoPlay
                         playsInline
-                        muted={isLocal && !isScreenShare}
+                        muted
                         onLoadedMetadata={tryPlayVideo}
                         onCanPlay={tryPlayVideo}
                         style={{
@@ -383,6 +416,9 @@ export const Calling: React.FC<{
     const [selectedNewHostId, setSelectedNewHostId] = useState<string>("");
     const [screenShareRequests, setScreenShareRequests] = useState<ScreenShareRequestItem[]>([]);
     const [callToast, setCallToast] = useState<string | null>(null);
+    const [audioBlocked, setAudioBlocked] = useState(false);
+    const [audioUnlockTick, setAudioUnlockTick] = useState(0);
+    const [openPermissionsModal, setOpenPermissionsModal] = useState(false);
 
     // Lobby dialogs: 1-on-1 & Selected Group Call
     const [membersOpen, setMembersOpen] = useState(false);
@@ -415,6 +451,7 @@ export const Calling: React.FC<{
     const [raisedHands, setRaisedHands] = useState<{ [peerId: string]: string }>({});
     const [floatingEmojis, setFloatingEmojis] = useState<FloatingEmoji[]>([]);
 
+    const rtcConfigRef = useRef<RTCConfiguration>(DEFAULT_RTC_CONFIG);
     const cameraStreamRef = useRef<MediaStream | null>(null);
     const localStreamRef = useRef<MediaStream | null>(null);
     const screenStreamRef = useRef<MediaStream | null>(null);
@@ -431,6 +468,7 @@ export const Calling: React.FC<{
     }>({});
     const iceCandidateBuffersRef = useRef<{ [peerId: string]: RTCIceCandidateInit[] }>({});
     const existingPeerFallbackTimersRef = useRef<{ [peerId: string]: ReturnType<typeof setTimeout> }>({});
+    const iceDisconnectTimersRef = useRef<{ [peerId: string]: ReturnType<typeof setTimeout> }>({});
     const wsRef = useRef<WebSocket | null>(null);
     const currentRoomIdRef = useRef<string | null>(initialRoomId ?? null);
     const hasConnectedAnyPeerRef = useRef<boolean>(false);
@@ -589,6 +627,10 @@ export const Calling: React.FC<{
             clearTimeout(existingPeerFallbackTimersRef.current[keyLower]);
             delete existingPeerFallbackTimersRef.current[keyLower];
         }
+        if (iceDisconnectTimersRef.current[keyLower]) {
+            clearTimeout(iceDisconnectTimersRef.current[keyLower]);
+            delete iceDisconnectTimersRef.current[keyLower];
+        }
         Object.keys(peerConnectionsRef.current).forEach((k) => {
             if (k.toLowerCase() === keyLower) {
                 try { peerConnectionsRef.current[k].close(); } catch { }
@@ -607,10 +649,13 @@ export const Calling: React.FC<{
         setHostExitDialogOpen(false);
         setSelectedNewHostId("");
         setScreenShareRequests([]);
+        setAudioBlocked(false);
         hasConnectedAnyPeerRef.current = false;
 
         Object.values(existingPeerFallbackTimersRef.current).forEach((tid) => clearTimeout(tid));
         existingPeerFallbackTimersRef.current = {};
+        Object.values(iceDisconnectTimersRef.current).forEach((tid) => clearTimeout(tid));
+        iceDisconnectTimersRef.current = {};
 
         if (screenStreamRef.current) {
             screenStreamRef.current.getTracks().forEach((tr) => tr.stop());
@@ -721,6 +766,27 @@ export const Calling: React.FC<{
         }
     };
 
+    const sendOfferToPeer = useCallback(async (peerKey: string, targetPeerId: string, pc: RTCPeerConnection, iceRestart = false) => {
+        try {
+            const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
+            await pc.setLocalDescription(offer);
+            if (wsRef.current?.readyState === WebSocket.OPEN) {
+                wsRef.current.send(
+                    JSON.stringify({
+                        type: "offer",
+                        offer: pc.localDescription,
+                        sender_id: user?.user_id,
+                        sender_name: user?.full_name,
+                        sender_role: user?.role,
+                        target_peer_id: targetPeerId,
+                    })
+                );
+            }
+        } catch (err) {
+            console.error("Offer error to peer:", peerKey, err);
+        }
+    }, [user?.user_id, user?.full_name, user?.role]);
+
     const getOrCreatePeerConnection = (
         targetPeerId: string,
         targetPeerName: string,
@@ -742,7 +808,7 @@ export const Calling: React.FC<{
             return peerConnectionsRef.current[peerKey];
         }
 
-        const pc = new RTCPeerConnection(RTC_CONFIG);
+        const pc = new RTCPeerConnection(rtcConfigRef.current);
         peerConnectionsRef.current[peerKey] = pc;
         const peerMediaStream = new MediaStream();
         peerStreamsRef.current[peerKey] = peerMediaStream;
@@ -835,49 +901,28 @@ export const Calling: React.FC<{
         };
 
         pc.oniceconnectionstatechange = () => {
-            if (pc.iceConnectionState === "failed" && wsRef.current?.readyState === WebSocket.OPEN) {
-                void (async () => {
-                    try {
-                        const offer = await pc.createOffer({ iceRestart: true });
-                        await pc.setLocalDescription(offer);
-                        if (wsRef.current?.readyState === WebSocket.OPEN) {
-                            wsRef.current.send(
-                                JSON.stringify({
-                                    type: "offer",
-                                    offer: pc.localDescription,
-                                    sender_id: user?.user_id,
-                                    sender_name: user?.full_name,
-                                    sender_role: user?.role,
-                                    target_peer_id: targetPeerId,
-                                })
-                            );
-                        }
-                    } catch { }
-                })();
+            if (iceDisconnectTimersRef.current[peerKey]) {
+                clearTimeout(iceDisconnectTimersRef.current[peerKey]);
+                delete iceDisconnectTimersRef.current[peerKey];
+            }
+
+            if (pc.iceConnectionState === "failed") {
+                void sendOfferToPeer(peerKey, targetPeerId, pc, true);
+            } else if (pc.iceConnectionState === "disconnected") {
+                // On VPN switch/stall, automatically trigger ICE restart after 3.5s if still disconnected
+                iceDisconnectTimersRef.current[peerKey] = setTimeout(() => {
+                    if (
+                        peerConnectionsRef.current[peerKey] === pc &&
+                        (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed")
+                    ) {
+                        void sendOfferToPeer(peerKey, targetPeerId, pc, true);
+                    }
+                }, 3500);
             }
         };
 
         if (isInitiator) {
-            void (async () => {
-                try {
-                    const offer = await pc.createOffer();
-                    await pc.setLocalDescription(offer);
-                    if (wsRef.current?.readyState === WebSocket.OPEN) {
-                        wsRef.current.send(
-                            JSON.stringify({
-                                type: "offer",
-                                offer: pc.localDescription,
-                                sender_id: user?.user_id,
-                                sender_name: user?.full_name,
-                                sender_role: user?.role,
-                                target_peer_id: targetPeerId,
-                            })
-                        );
-                    }
-                } catch (err) {
-                    console.error("Offer error to peer:", targetPeerId, err);
-                }
-            })();
+            void sendOfferToPeer(peerKey, targetPeerId, pc, false);
         }
 
         return pc;
@@ -895,6 +940,7 @@ export const Calling: React.FC<{
         setCallType(selectedType);
         setAudioMuted(false);
         setVideoMuted(isAudio);
+        setAudioBlocked(false);
         setPermError("");
         setStatusText(t("call_accessing_devices", "Accessing audio & devices…"));
         setRemoteParticipants([]);
@@ -902,6 +948,22 @@ export const Calling: React.FC<{
         setIsCallerWaiting(isInitiator);
         setIsActualHost(isInitiator);
         setCanShareScreen(isInitiator);
+
+        // Fetch dynamic STUN + TURN/TURNS servers (crucial for VPN & firewall traversal)
+        try {
+            const iceRes = await apiClient.get<{ iceServers: RTCIceServer[] }>("/calling/ice-servers", {
+                timeout: 3000,
+            });
+            if (Array.isArray(iceRes.data?.iceServers) && iceRes.data.iceServers.length > 0) {
+                rtcConfigRef.current = {
+                    iceServers: iceRes.data.iceServers,
+                    iceCandidatePoolSize: 10,
+                    iceTransportPolicy: "all",
+                };
+            }
+        } catch {
+            rtcConfigRef.current = DEFAULT_RTC_CONFIG;
+        }
 
         let stream: MediaStream;
         const wantVideo = !isAudio;
@@ -1169,7 +1231,7 @@ export const Calling: React.FC<{
                     )
                 );
 
-                // Fallback: if the existing peer doesn't initiate an offer within 1.5s, proactively negotiate
+                // Generous 4.5s fallback for high-latency VPNs so we don't cause offer glare
                 if (existingPeerFallbackTimersRef.current[pKey]) {
                     clearTimeout(existingPeerFallbackTimersRef.current[pKey]);
                 }
@@ -1178,7 +1240,7 @@ export const Calling: React.FC<{
                     if (!peerConnectionsRef.current[pKey] && wsRef.current?.readyState === WebSocket.OPEN) {
                         getOrCreatePeerConnection(pId, pName, pRole, true, pIsHost, false);
                     }
-                }, 1500);
+                }, 4500);
                 return;
             }
 
@@ -1188,7 +1250,6 @@ export const Calling: React.FC<{
                 const pRole = (msg.peer_role as string) || "MEMBER";
                 const pIsHost = Boolean(msg.is_host);
 
-                // Force clean PeerConnection so rejoined peers ALWAYS negotiate fresh video/audio
                 getOrCreatePeerConnection(pId, pName, pRole, true, pIsHost, true);
                 sendMyMediaState();
             } else if (type === "offer") {
@@ -1202,8 +1263,16 @@ export const Calling: React.FC<{
 
                 let pc = getOrCreatePeerConnection(senderId, senderName, senderRole, false);
                 if (pc.signalingState !== "stable") {
-                    // Polite peer glare recovery: if the incoming offer collides with our fallback offer, recreate cleanly
-                    pc = getOrCreatePeerConnection(senderId, senderName, senderRole, false, false, true);
+                    const amIPolite = myUserIdLower < senderKey;
+                    if (!amIPolite) {
+                        // Impolite peer keeps its outgoing offer and ignores colliding offer
+                        return;
+                    }
+                    try {
+                        await pc.setLocalDescription({ type: "rollback" } as RTCSessionDescriptionInit);
+                    } catch {
+                        pc = getOrCreatePeerConnection(senderId, senderName, senderRole, false, false, true);
+                    }
                 }
 
                 try {
@@ -1380,14 +1449,16 @@ export const Calling: React.FC<{
                 }
 
                 if (!isScreenSharingRef.current) {
-                    Object.values(peerConnectionsRef.current).forEach((pc) => {
+                    for (const [peerKey, pc] of Object.entries(peerConnectionsRef.current)) {
                         const sender = pc.getSenders().find((s) => s.track?.kind === "video");
                         if (sender) {
                             sender.replaceTrack(newTrack).catch(() => { });
                         } else if (localStreamRef.current) {
                             pc.addTrack(newTrack, localStreamRef.current);
+                            // Renegotiate so peers who initially saw audio-only receive the new video track
+                            void sendOfferToPeer(peerKey, peerKey, pc, false);
                         }
-                    });
+                    }
                 }
 
                 callTypeRef.current = "video";
@@ -1494,14 +1565,15 @@ export const Calling: React.FC<{
             const scrTrack = scrStream.getVideoTracks()[0];
             screenStreamRef.current = scrStream;
 
-            Object.values(peerConnectionsRef.current).forEach((pc) => {
+            for (const [peerKey, pc] of Object.entries(peerConnectionsRef.current)) {
                 const sender = pc.getSenders().find((s) => s.track?.kind === "video");
                 if (sender) {
                     sender.replaceTrack(scrTrack).catch(() => { });
                 } else if (localStreamRef.current) {
                     pc.addTrack(scrTrack, localStreamRef.current);
+                    void sendOfferToPeer(peerKey, peerKey, pc, false);
                 }
-            });
+            }
 
             setLocalStream(scrStream);
             isScreenSharingRef.current = true;
@@ -1517,6 +1589,15 @@ export const Calling: React.FC<{
             };
         } catch { }
     }
+
+    const handleUnlockBlockedAudio = () => {
+        setAudioBlocked(false);
+        setAudioUnlockTick((n) => n + 1);
+    };
+
+    const handleAudioAutoplayBlocked = useCallback(() => {
+        setAudioBlocked(true);
+    }, []);
 
     async function startGroupConference(type: "video" | "audio") {
         setStarting(true);
@@ -1798,12 +1879,45 @@ export const Calling: React.FC<{
                     </Button>
                 </Box>
 
+                {/* Autoplay Unblock Pill (when browser blocks remote audio playback) */}
+                {audioBlocked && (
+                    <Box
+                        sx={{
+                            position: "absolute",
+                            top: "max(68px, calc(env(safe-area-inset-top, 14px) + 52px))",
+                            left: "50%",
+                            transform: "translateX(-50%)",
+                            zIndex: 56,
+                        }}
+                    >
+                        <Button
+                            variant="contained"
+                            startIcon={<VolumeUpIcon />}
+                            onClick={handleUnlockBlockedAudio}
+                            sx={{
+                                bgcolor: "#F2A900",
+                                color: "#002F6C",
+                                fontWeight: 900,
+                                borderRadius: 6,
+                                px: 2.5,
+                                py: 1,
+                                boxShadow: "0 10px 28px rgba(0,0,0,0.6)",
+                                "&:hover": { bgcolor: "#d99800" },
+                            }}
+                        >
+                            {t("call_tap_enable_audio", "Tap to Enable Call Audio")}
+                        </Button>
+                    </Box>
+                )}
+
                 {/* Host Screen Share Request Prompt Card */}
                 {activeShareRequest && (
                     <Box
                         sx={{
                             position: "absolute",
-                            top: "max(68px, calc(env(safe-area-inset-top, 14px) + 52px))",
+                            top: audioBlocked
+                                ? "max(122px, calc(env(safe-area-inset-top, 14px) + 106px))"
+                                : "max(68px, calc(env(safe-area-inset-top, 14px) + 52px))",
                             left: "50%",
                             transform: "translateX(-50%)",
                             zIndex: 55,
@@ -1888,6 +2002,7 @@ export const Calling: React.FC<{
                                     stream={localStream}
                                     isAudioMuted={audioMuted}
                                     isVideoEnabled
+                                    isLocal
                                     isScreenShare
                                     isHostBadge={isActualHost}
                                     callType="video"
@@ -1903,6 +2018,8 @@ export const Calling: React.FC<{
                                         isScreenShare
                                         isHostBadge={Boolean(remotePresenter.isHost || (roomHostId && remotePresenter.peerId.toLowerCase() === roomHostId))}
                                         callType="video"
+                                        audioUnlockTick={audioUnlockTick}
+                                        onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
                                     />
                                 )
                             )}
@@ -1943,6 +2060,8 @@ export const Calling: React.FC<{
                                             isVideoEnabled={peer.videoEnabled}
                                             isHostBadge={Boolean(peer.isHost || (roomHostId && peer.peerId.toLowerCase() === roomHostId))}
                                             callType={callType}
+                                            audioUnlockTick={audioUnlockTick}
+                                            onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
                                         />
                                     </Box>
                                 ))}
@@ -1988,6 +2107,8 @@ export const Calling: React.FC<{
                                 isHostBadge={Boolean(peer.isHost || (roomHostId && peer.peerId.toLowerCase() === roomHostId))}
                                 hasHandRaised={Boolean(raisedHands[peer.peerId])}
                                 callType={callType}
+                                audioUnlockTick={audioUnlockTick}
+                                onAudioAutoplayBlocked={handleAudioAutoplayBlocked}
                             />
                         ))}
                     </Box>
@@ -2144,7 +2265,7 @@ export const Calling: React.FC<{
                     sx={{ zIndex: 10005 }}
                 />
 
-                {/* Host Exit Confirmation Dialog: End for Everyone vs Leave & Assign New Host */}
+                {/* Host Exit Confirmation Dialog */}
                 <Dialog
                     open={hostExitDialogOpen}
                     onClose={() => setHostExitDialogOpen(false)}
@@ -2503,7 +2624,23 @@ export const Calling: React.FC<{
                 </Typography>
 
                 {permError && (
-                    <Alert severity="warning" sx={{ mb: 2, textAlign: "left", borderRadius: 2 }}>{permError}</Alert>
+                    <Alert
+                        severity="warning"
+                        action={
+                            <Button
+                                color="inherit"
+                                size="small"
+                                startIcon={<SecurityIcon />}
+                                onClick={() => setOpenPermissionsModal(true)}
+                                sx={{ fontWeight: 800, textTransform: "none" }}
+                            >
+                                {t("perm_fix_btn", "Fix")}
+                            </Button>
+                        }
+                        sx={{ mb: 2, textAlign: "left", borderRadius: 2 }}
+                    >
+                        {permError}
+                    </Alert>
                 )}
 
                 <Stack spacing={2}>
@@ -2627,6 +2764,14 @@ export const Calling: React.FC<{
                     </Button>
 
                     <Button
+                        startIcon={<SecurityIcon />}
+                        onClick={() => setOpenPermissionsModal(true)}
+                        sx={{ color: "#F2A900", fontWeight: 700, textTransform: "none" }}
+                    >
+                        {t("perm_modal_title", "Permissions & Alerts Setup")}
+                    </Button>
+
+                    <Button
                         startIcon={<ArrowBackIcon />}
                         onClick={onBack}
                         sx={{ color: "rgba(255,255,255,0.6)", fontWeight: 700 }}
@@ -2635,6 +2780,13 @@ export const Calling: React.FC<{
                     </Button>
                 </Stack>
             </Paper>
+
+            {/* Permissions & Alerts Setup Modal */}
+            <AppPermissionsModal
+                open={openPermissionsModal}
+                onClose={() => setOpenPermissionsModal(false)}
+                onPermissionsUpdated={() => setPermError("")}
+            />
 
             {/* 1-on-1 Direct Call Modal */}
             <Dialog open={membersOpen} onClose={() => setMembersOpen(false)} maxWidth="xs" fullWidth>
