@@ -2581,7 +2581,7 @@ export const Calling: React.FC<{
                                 </Tooltip>
                             </Box>
                         ) : (
-                            /* Re-open Self View Button */
+                            /* Re-open Self View Button with high zIndex & explicit pointerEvents */
                             <Button
                                 size="small"
                                 variant="contained"
@@ -2589,10 +2589,11 @@ export const Calling: React.FC<{
                                 onClick={() => setHideSelfPip(false)}
                                 sx={{
                                     position: "absolute",
-                                    right: { xs: 14, sm: 24 },
-                                    bottom: { xs: 128, sm: 132 },
-                                    zIndex: 25,
-                                    bgcolor: "rgba(0, 47, 108, 0.88)",
+                                    right: { xs: 14, sm: 28 },
+                                    bottom: { xs: 132, sm: 136 },
+                                    zIndex: 35,
+                                    pointerEvents: "auto",
+                                    bgcolor: "rgba(0, 47, 108, 0.95)",
                                     border: "1.5px solid #F2A900",
                                     color: "#F2A900",
                                     fontWeight: 900,
@@ -2600,7 +2601,7 @@ export const Calling: React.FC<{
                                     fontSize: "0.78rem",
                                     textTransform: "none",
                                     backdropFilter: "blur(8px)",
-                                    boxShadow: "0 6px 18px rgba(0,0,0,0.5)",
+                                    boxShadow: "0 6px 20px rgba(0,0,0,0.65)",
                                     "&:hover": { bgcolor: "#001a3d" },
                                 }}
                             >
